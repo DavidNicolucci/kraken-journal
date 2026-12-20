@@ -105,6 +105,18 @@ scansione:
   # registro, non risultato acquisito. Togliendo la riga tornano tutte e sei.
   controlli-attivi: [LIQUIDITA, TREND, BREAKOUT]
 
+# La scansione dell'oro (20/12/2026). Stesse soglie della scansione qui sopra:
+# da li' le prende, qui ci sono solo la watchlist e i controlli che decidono.
+# Su Kraken spot XAU/USD non esiste: l'oro si scambia come token, e PAXGUSD e'
+# il piu' liquido. LIQUIDITA spenta per scelta. Il volume di PAXGUSD oscilla
+# molto: nelle 20 candele fino al 19/12/2026 la media e' 1,9 milioni di USD e
+# la soglia di un milione e' superata in 14 giorni su 20, ma nel fine
+# settimana scende sotto i 100.000. Togliendo la riga, LIQUIDITA torna attiva.
+scansione-oro:
+  watchlist:
+    - PAXGUSD
+  controlli-attivi: [TREND, BREAKOUT]
+
 # Soglie del commento del journal (docs/regole-commento-journal.md). Come per
 # la scansione: cambiarle e' cambiare il modo di leggere i dati.
 commento:

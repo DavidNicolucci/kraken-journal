@@ -13,6 +13,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.IntToDoubleFunction;
 
 import org.junit.jupiter.api.Test;
@@ -93,6 +94,34 @@ class ServizioScansioneTest {
         Candidato candidato = esamina(candeleConRottura(1.0), 163.40);
 
         assertEquals(Esito.BOCCIATO, esitoDi(candidato, Controllo.BREAKOUT));
+    }
+
+    /**
+     * La scansione dell'oro: stesse soglie della crypto, watchlist sua e
+     * LIQUIDITA spenta. Con un controvalore molto sotto il milione la crypto
+     * boccia, l'oro no, e i controlli valutati sono solo trend e rottura.
+     */
+    @Test
+    void laScansioneOroUsaLeStesseSoglieSenzaLiquidita() {
+        var crypto = proprieta(List.of("XBTUSD"));
+        var oro = new ProprietaScansioneOro(List.of("PAXGUSD"), Set.of(Controllo.TREND, Controllo.BREAKOUT))
+                .applicataA(crypto);
+        MercatoClient mercato = mock(MercatoClient.class);
+        when(mercato.quotazioni(List.of("PAXGUSD"))).thenReturn(Map.of("PAXGUSD",
+                new Quotazione("PAXGUSD", 163.40, 30, 163.40, 155, 165, 500)));
+        when(mercato.candeleChiuse(any(), any(Intervallo.class))).thenReturn(candeleConRottura(2.0));
+        var servizio = new ServizioScansione(mercato, new ValutatoreSetup(crypto), crypto, new PairResolver());
+
+        var risposta = servizio.scansiona(oro);
+
+        Candidato candidato = risposta.candidati().get(0);
+        assertEquals("PAXGUSD", candidato.coppia());
+        assertEquals(1, risposta.inWatchlist());
+        assertEquals(List.of(Controllo.TREND, Controllo.BREAKOUT),
+                candidato.controlli().stream().map(c -> c.controllo()).toList());
+        assertTrue(candidato.tuttiSuperati(), bocciati(candidato));
+        assertEquals(crypto.multiploObiettivo(), oro.multiploObiettivo());
+        assertEquals(crypto.volumeMinimo(), oro.volumeMinimo());
     }
 
     private static Candidato esamina(List<Candela> candele, double ultimo) {

@@ -56,12 +56,20 @@ public class ServizioScansione {
     }
 
     public RispostaScansione scansiona() {
-        Map<String, Quotazione> quotazioni = quotazioniInBlocco();
+        return scansiona(proprieta);
+    }
+
+    /**
+     * Con regole diverse da quelle della crypto: la scansione dell'oro passa
+     * da qui con la sua watchlist e i suoi controlli attivi.
+     */
+    public RispostaScansione scansiona(ProprietaScansione regole) {
+        Map<String, Quotazione> quotazioni = quotazioniInBlocco(regole.watchlist());
 
         List<Candidato> candidati;
         try (var esecutore = Executors.newVirtualThreadPerTaskExecutor()) {
-            List<Future<Candidato>> futuri = proprieta.watchlist().stream()
-                    .map(coppia -> esecutore.submit(() -> esamina(coppia, quotazioni)))
+            List<Future<Candidato>> futuri = regole.watchlist().stream()
+                    .map(coppia -> esecutore.submit(() -> esamina(coppia, quotazioni, regole)))
                     .toList();
             candidati = futuri.stream().map(ServizioScansione::attendi).filter(Objects::nonNull).toList();
         }
@@ -69,7 +77,7 @@ public class ServizioScansione {
         return new RispostaScansione(
                 Instant.now(),
                 candidati.size(),
-                proprieta.watchlist().size(),
+                regole.watchlist().size(),
                 candidati.stream()
                         .sorted(Comparator.comparingLong(Candidato::superati).reversed()
                                 .thenComparingDouble(c -> -c.quotazione().controvalore24h()))
@@ -77,16 +85,16 @@ public class ServizioScansione {
     }
 
     /** Mappa vuota se la richiesta in blocco viene rifiutata: ogni coppia chiedera' la sua. */
-    private Map<String, Quotazione> quotazioniInBlocco() {
+    private Map<String, Quotazione> quotazioniInBlocco(List<String> watchlist) {
         try {
-            return mercatoClient.quotazioni(proprieta.watchlist());
+            return mercatoClient.quotazioni(watchlist);
         } catch (KrakenApiException e) {
             log.warn("Quotazioni in blocco rifiutate, le chiedo una coppia per volta: {}", e.getMessage());
             return Map.of();
         }
     }
 
-    private Candidato esamina(String coppia, Map<String, Quotazione> quotazioni) {
+    private Candidato esamina(String coppia, Map<String, Quotazione> quotazioni, ProprietaScansione regole) {
         Quotazione quotazione = trovaQuotazione(coppia, quotazioni);
         if (quotazione == null) {
             quotazione = trovaQuotazione(coppia, mercatoClient.quotazioni(List.of(coppia)));
@@ -96,10 +104,10 @@ public class ServizioScansione {
         }
         Indicatori indicatori = CalcolatoreIndicatori.calcola(
                 mercatoClient.candeleChiuse(coppia, Intervallo.GIORNALIERO),
-                proprieta.giorniMinimoStop(), proprieta.giorniBreakout());
+                regole.giorniMinimoStop(), regole.giorniBreakout());
         Piano piano = valutatore.valuta(quotazione.ultimo(), indicatori);
         return Candidato.di(coppia, quotazione, indicatori, piano,
-                Checklist.controlla(quotazione.controvalore24h(), quotazione.ultimo(), indicatori, piano, proprieta));
+                Checklist.controlla(quotazione.controvalore24h(), quotazione.ultimo(), indicatori, piano, regole));
     }
 
     /**

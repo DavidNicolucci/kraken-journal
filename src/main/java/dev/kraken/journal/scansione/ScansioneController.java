@@ -13,9 +13,11 @@ import dev.kraken.journal.scansione.dto.RispostaScansione;
 public class ScansioneController {
 
     private final ServizioScansione servizio;
+    private final ProprietaScansione regoleOro;
 
-    public ScansioneController(ServizioScansione servizio) {
+    public ScansioneController(ServizioScansione servizio, ProprietaScansione proprieta, ProprietaScansioneOro oro) {
         this.servizio = servizio;
+        this.regoleOro = oro.applicataA(proprieta);
     }
 
     /**
@@ -26,7 +28,16 @@ public class ScansioneController {
      */
     @GetMapping
     public RispostaScansione scansiona(@RequestParam(defaultValue = "false") boolean soloIdonee) {
-        RispostaScansione risposta = servizio.scansiona();
+        return filtra(servizio.scansiona(), soloIdonee);
+    }
+
+    /** Le stesse regole della crypto, sulla watchlist dell'oro. */
+    @GetMapping("/oro")
+    public RispostaScansione scansionaOro(@RequestParam(defaultValue = "false") boolean soloIdonee) {
+        return filtra(servizio.scansiona(regoleOro), soloIdonee);
+    }
+
+    private static RispostaScansione filtra(RispostaScansione risposta, boolean soloIdonee) {
         if (!soloIdonee) {
             return risposta;
         }

@@ -3,67 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Scansione</title>
+<title>Scansione crypto</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/stile.css">
-<style>
-
-.sheet{max-width:1020px}
-
-.testa{display:flex;flex-wrap:wrap;gap:14px;align-items:baseline;justify-content:space-between}
-
-.flag{margin:18px 0 0}
-
-.azioni{display:flex;gap:0;border:1px solid var(--rule-strong)}
-.azioni button{font-family:var(--mono);font-size:13px;padding:9px 16px;
-  background:var(--paper-raised);color:var(--ink);border:0;
-  border-right:1px solid var(--rule-strong);cursor:pointer}
-.azioni button:last-child{border-right:0}
-.azioni button:hover:not(:disabled){background:var(--ink);color:var(--paper)}
-.azioni button:disabled{color:var(--rule-strong);cursor:progress}
-.azioni button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
-
-.scroller{overflow-x:auto;margin-top:4px}
-
-th,td{white-space:nowrap}
-
-tr.idonea td{background:rgba(44,107,80,.10)}
-td .sub{display:block;font-size:11px;color:var(--ink-soft);white-space:normal;
-  font-variant-numeric:normal;margin-top:3px}
-tr.motivi td{text-align:left;white-space:normal;font-size:12px;color:var(--ink-soft);
-  padding-top:0;padding-bottom:12px;border-bottom:1px solid var(--rule)}
-tr.conMotivi td{border-bottom:0;padding-bottom:4px}
-.coppia{font-weight:600}
-.conteggio{font-weight:600}
-.conteggio.pieno{color:var(--gain)}
-td.gain{color:var(--gain)}
-td.cost{color:var(--cost)}
-.stato{font-size:11px;letter-spacing:.06em;text-transform:uppercase}
-.stato.perdita{color:var(--cost)}
-.stato.guadagno{color:var(--gain)}
-.stato.aperta{color:var(--unknown)}
-.carta{display:block;font-size:11px;color:var(--ink-soft);letter-spacing:.06em;
-  text-transform:uppercase;margin-top:3px}
-
-.state{font-family:var(--prose);font-size:17px;color:var(--ink-soft);padding:8px 0}
-.nota{font-family:var(--prose);font-size:17px;line-height:1.5;max-width:64ch;color:var(--ink-soft)}
-
-</style>
+<link rel="stylesheet" href="/scansione.css">
 </head>
 <body>
 <div class="sheet">
 
   <header class="masthead">
     <div>
-      <h1>Scansione</h1>
+      <h1>Scansione crypto</h1>
       <div class="tagline" id="aggiornato">Cosa passa il filtro, e cosa sta misurando il registro</div>
     </div>
     <nav>
       <a href="/">Registro</a>
       <a href="/calcolatore.html">Calcolatore</a>
-      <a href="/scansione.html" aria-current="page">Scansione</a>
+      <a href="/scansione.html" aria-current="page">Scansione crypto</a>
+      <a href="/scansione-oro.html">Scansione oro</a>
       <a href="/simulatore.html">Simulatore</a>
       <a href="/verifica.html">Verifica</a>
     </nav>
@@ -85,7 +44,7 @@ td.cost{color:var(--cost)}
       </div>
     </div>
     <div class="state" id="statoScansione">Carico la scansione…</div>
-    <div class="scroller"><table id="tabellaScansione" hidden>
+    <div class="scroller"><table id="tabellaScansione" data-url="/api/scansione" hidden>
       <thead><tr>
         <th>Coppia</th><th>Ultimo</th><th>Controvalore 24h</th><th>RSI 14</th>
         <th>Dal MA20</th><th>Stop</th><th>Obiettivo</th><th>Controlli</th>
@@ -123,25 +82,8 @@ td.cost{color:var(--cost)}
   </footer>
 
 </div>
+<script src="/scansione.js"></script>
 <script>
-const $ = id => document.getElementById(id);
-/* Tutto quello che arriva dal registro passa di qui prima di finire in
-   innerHTML: la coppia la scrive chi chiama POST /api/registro. */
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
-  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt = (v,d=2) => Number(v).toLocaleString('it-IT',{minimumFractionDigits:d,maximumFractionDigits:d});
-const prz = v => Number(v).toLocaleString('it-IT',{maximumSignificantDigits:6});
-const grande = v => Number(v).toLocaleString('it-IT',{maximumFractionDigits:0});
-const data = s => s ? new Date(s).toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit',year:'2-digit'}) : '—';
-const oraData = s => s ? new Date(s).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '—';
-
-/* Le etichette leggibili degli enum stanno qui e solo qui: il server manda i
-   nomi, la pagina li traduce. Aggiungere un valore lato server senza toccare
-   questa mappa mostra il nome grezzo, che e' brutto ma non sbagliato. */
-const NOMI_CONTROLLI = {
-  LIQUIDITA:'liquidità', TREND:'trend', BREAKOUT:'rottura',
-  DISTANZA_DALLA_MEDIA:'distanza dalla media', PREZZO_ATTUALE:'prezzo di stamattina', AMPIEZZA_STOP:'ampiezza stop'
-};
 const NOMI_STATI = {
   APERTA:'aperta', CHIUSA_ALLO_STOP:'stop', CHIUSA_ALL_OBIETTIVO:'obiettivo',
   CHIUSA_PER_TEMPO:'tempo', CHIUSA_A_MANO:'a mano', NON_ESEGUITA:'mai eseguita'
@@ -149,24 +91,6 @@ const NOMI_STATI = {
 const NOMI_TRIGGER = {
   BREAKOUT_20_GIORNI:'breakout 20g', PULLBACK_MEDIA:'pullback', MANUALE:'manuale'
 };
-
-/* Ogni POST porta l'header che il server pretende: una pagina di un altro
-   sito non puo' aggiungerlo senza un permesso che il server non da'. */
-async function chiedi(url, opzioni = {}){
-  const risposta = await fetch(url, {...opzioni, headers: {'X-Journal': '1', ...opzioni.headers}});
-  if (!risposta.ok) {
-    const corpo = await risposta.json().catch(() => ({}));
-    throw new Error(corpo.errore || 'il server ha risposto ' + risposta.status);
-  }
-  return risposta.json();
-}
-
-async function conBottone(bottone, testoAtteso, lavoro){
-  const originale = bottone.textContent;
-  bottone.disabled = true; bottone.textContent = testoAtteso;
-  try { await lavoro(); }
-  finally { bottone.disabled = false; bottone.textContent = originale; }
-}
 
 /* ---------- statistiche ---------- */
 /* I risultati arrivano per gruppo (regola e carta/reale): una media unica
@@ -217,45 +141,6 @@ async function caricaStatistiche(){
   }
 }
 
-/* ---------- scansione ---------- */
-function rigaCandidato(c){
-  const bocciati = c.controlli.filter(x => x.esito === 'BOCCIATO')
-    .map(x => `${NOMI_CONTROLLI[x.controllo] || esc(x.controllo)} ${esc(x.valore)} (serve ${esc(x.soglia)})`);
-  const classi = [c.tuttiSuperati ? 'idonea' : '', bocciati.length ? 'conMotivi' : ''].join(' ').trim();
-  return `<tr class="${classi}">
-    <td class="coppia">${esc(c.coppia)}</td>
-    <td>${prz(c.quotazione.ultimo)}</td>
-    <td>${grande(c.quotazione.controvalore24h)}</td>
-    <td>${fmt(c.indicatori.rsi14,1)}</td>
-    <td>${fmt(c.indicatori.distanzaDallaMedia,1)}%</td>
-    <td>${prz(c.piano.stop)}<span class="sub">${c.piano.ampiezzaStop >= 0 ? fmt(c.piano.ampiezzaStop,1) + '% sotto' : 'sopra il prezzo'}</span></td>
-    <td>${prz(c.piano.obiettivo)}<span class="sub">${fmt(c.piano.rapporto,2)} R</span></td>
-    <td><span class="conteggio ${c.tuttiSuperati ? 'pieno' : ''}">${c.superati}/${c.totale}</span></td>
-  </tr>` + (bocciati.length
-    ? `<tr class="motivi ${c.tuttiSuperati ? 'idonea' : ''}"><td colspan="8">bocciati: ${bocciati.join(' · ')}</td></tr>`
-    : '');
-}
-
-async function caricaScansione(){
-  $('statoScansione').textContent = 'Carico la scansione…';
-  $('tabellaScansione').hidden = true;
-  try {
-    const s = await chiedi('/api/scansione');
-    const idonee = s.candidati.filter(c => c.tuttiSuperati).length;
-    $('statoScansione').textContent =
-      `${s.esaminate} coppie esaminate su ${s.inWatchlist} in watchlist, ${idonee} con tutti i controlli superati.`
-      + (s.esaminate < s.inWatchlist ? ' Qualcuna non è stata valutata: controlla i log.' : '');
-    $('aggiornato').textContent = s.candidati.length
-      ? 'Candela chiusa del ' + data(s.candidati[0].indicatori.istanteUltimaCandela)
-        + ' · scansione delle ' + oraData(s.istante).split(', ')[1]
-      : 'Cosa passa il filtro, e cosa sta misurando il registro';
-    $('tabellaScansione').querySelector('tbody').innerHTML = s.candidati.map(rigaCandidato).join('');
-    $('tabellaScansione').hidden = false;
-  } catch (e) {
-    $('statoScansione').textContent = 'Scansione non disponibile: ' + e.message;
-  }
-}
-
 /* ---------- registro ---------- */
 /* Le operazioni reali si chiudono dagli ordini su Kraken; quando non basta
    (venduta in un'altra valuta, ledger non leggibile) si chiudono a mano. */
@@ -303,10 +188,12 @@ $('bottoneScansione').addEventListener('click', () =>
 $('bottoneLavoro').addEventListener('click', () =>
   conBottone($('bottoneLavoro'), 'Eseguo…', async () => {
     const esito = await chiedi('/api/giornaliero', {method:'POST'});
-    $('statoScansione').textContent =
-      `${esito.operazioniChiuse} chiuse, ${esito.coppieIdonee} idonee, ${esito.registrateSuCarta} registrate su carta.`
-      + (esito.sceltaPerRotazione ? ` La rotazione indica ${esito.sceltaPerRotazione}.` : '');
+    /* Prima si ricarica, poi si scrive l'esito: caricaScansione riscrive la
+       stessa riga, e scritto prima l'esito spariva dopo un istante. */
     await Promise.all([caricaStatistiche(), caricaRegistro(), caricaScansione()]);
+    $('statoScansione').textContent =
+      `Lavoro di oggi: ${esito.operazioniChiuse} chiuse, ${esito.coppieIdonee} idonee, ${esito.registrateSuCarta} registrate su carta.`
+      + (esito.sceltaPerRotazione ? ` La rotazione indica ${esito.sceltaPerRotazione}.` : '');
   }));
 
 $('bottoneRisoluzione').addEventListener('click', () =>
