@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scansione oro</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/stile.css">
+<link rel="stylesheet" href="/scansione.css">
+</head>
+<body>
+<div class="sheet">
+
+  <header class="masthead">
+    <div>
+      <h1>Scansione oro</h1>
+      <div class="tagline" id="aggiornato">Le regole della scansione crypto, applicate all'oro</div>
+    </div>
+    <nav>
+      <a href="/">Registro</a>
+      <a href="/calcolatore.html">Calcolatore</a>
+      <a href="/scansione.html">Scansione crypto</a>
+      <a href="/scansione-oro.html" aria-current="page">Scansione oro</a>
+      <a href="/simulatore.html">Simulatore</a>
+      <a href="/verifica.html">Verifica</a>
+    </nav>
+  </header>
+
+  <section>
+    <div class="testa">
+      <p class="eyebrow" style="margin-bottom:0">Coppie esaminate oggi</p>
+      <div class="azioni">
+        <button type="button" id="bottoneScansione">Aggiorna scansione</button>
+      </div>
+    </div>
+    <div class="state" id="statoScansione">Carico la scansione…</div>
+    <div class="scroller"><table id="tabellaScansione" data-url="/api/scansione/oro" hidden>
+      <thead><tr>
+        <th>Coppia</th><th>Ultimo</th><th>Controvalore 24h</th><th>RSI 14</th>
+        <th>Dal MA20</th><th>Stop</th><th>Obiettivo</th><th>Controlli</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <p class="nota" style="margin-top:18px">Stesse soglie della scansione crypto: trend e rottura
+      con volume. La liquidità non decide: il controvalore resta in tabella da leggere. Il token
+      dell'oro scambia in media sopra il milione al giorno, ma nel fine settimana il volume crolla.</p>
+    <p class="nota">Su Kraken XAU/USD non si scambia: l'oro passa da PAXG, un token coperto da oro
+      fisico, quotato in dollari.</p>
+  </section>
+
+  <footer>
+    I numeri sono calcolati sull'ultima candela giornaliera CHIUSA, non sul prezzo in tempo
+    reale. Questa pagina non registra nulla: il lavoro del mattino e il registro restano quelli
+    della scansione crypto.
+  </footer>
+
+</div>
+<script src="/scansione.js"></script>
+<script>
+$('bottoneScansione').addEventListener('click', () =>
+  conBottone($('bottoneScansione'), 'Scansiono…', caricaScansione));
+
+caricaScansione();
+</script>
+</body>
+</html>
