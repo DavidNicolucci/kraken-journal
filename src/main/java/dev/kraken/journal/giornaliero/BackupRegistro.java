@@ -17,7 +17,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * Una copia datata del registro in una cartella sincronizzata (OneDrive). Il
+ * Una copia datata del registro in una cartella sincronizzata (Google Drive). Il
  * registro e' fuori dal repository: senza copia, un disco rotto se lo porta via.
  *
  * La copia la fa H2 con BACKUP TO, non il file system: il database e' aperto
@@ -48,7 +48,7 @@ public class BackupRegistro {
 
     /** @return il file scritto, vuoto se il backup non e' riuscito. */
     public Optional<Path> esegui() {
-        // La radice non si crea: una cartella "OneDrive" inventata qui
+        // La radice non si crea: una cartella "Drive" inventata qui
         // resterebbe sullo stesso disco, e sembrerebbe un backup senza esserlo.
         if (!Files.isDirectory(radice)) {
             log.warn("Backup del registro NON fatto: la cartella {} non esiste", radice);
@@ -58,21 +58,24 @@ public class BackupRegistro {
         try {
             Path destinazione = Files.createDirectories(radice.resolve(cartella))
                     .resolve("registro_" + LocalDate.now(fuso) + ".zip");
-            // Prima altrove, poi al suo posto: una scrittura interrotta non
-            // rovina la copia gia' fatta oggi.
+            // H2 scrive prima sul disco locale: se fallisce, la copia gia' fatta
+            // oggi resta intatta.
             provvisorio = Files.createTempFile("registro", ".zip");
             try (var connessione = dataSource.getConnection();
                  var comando = connessione.prepareStatement("BACKUP TO ?")) {
                 comando.setString(1, provvisorio.toString());
                 comando.execute();
             }
-            Files.move(provvisorio, destinazione, StandardCopyOption.REPLACE_EXISTING);
+            // Copia e non spostamento: fra dischi diversi Java sposta anche i
+            // permessi, e il disco di Google Drive puo' non accettarli.
+            Files.copy(provvisorio, destinazione, StandardCopyOption.REPLACE_EXISTING);
             log.info("Backup del registro: {}", destinazione);
             return Optional.of(destinazione);
         } catch (IOException | SQLException | RuntimeException e) {
             log.warn("Backup del registro NON fatto", e);
-            elimina(provvisorio);
             return Optional.empty();
+        } finally {
+            elimina(provvisorio);
         }
     }
 

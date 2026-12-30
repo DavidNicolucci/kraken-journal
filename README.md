@@ -61,8 +61,8 @@ Le pagine web sono servite dalla stessa applicazione:
 Il registro vive in un database H2 su file, in `./dati/`. La cartella e' esclusa
 dal repository: contiene dati personali e sopravvive ai riavvii.
 
-Alla fine di ogni lavoro giornaliero una copia va in OneDrive, in
-`Backup/kraken-journal/registro_AAAA-MM-GG.zip` (sezione `backup` di
+Alla fine di ogni lavoro giornaliero una copia va in Google Drive, in
+`G:\Il mio Drive\Backup\kraken-journal\registro_AAAA-MM-GG.zip` (sezione `backup` di
 `application.yml`). Se non riesce, il log riporta `Backup del registro NON fatto`.
 Per ripristinare: app ferma, si estrae `registro.mv.db` dallo zip in `./dati/`.
 
@@ -192,7 +192,7 @@ non per concludere.
 3. Le registra tutte **su carta**, saltando le coppie con un'operazione gia' aperta.
 4. Indica la prima coppia per rotazione, quella registrata meno volte, come
    candidata per un'operazione reale.
-5. Copia il registro in OneDrive, anche se uno dei passi prima e' fallito.
+5. Copia il registro in Google Drive, anche se uno dei passi prima e' fallito.
 
 Le posizioni reali restano al massimo `posizioni-massime` (regola 2.3); le
 analisi su carta non hanno tetto, perche' non costano commissioni. Alle 9:00 le

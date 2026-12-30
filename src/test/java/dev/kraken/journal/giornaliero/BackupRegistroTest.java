@@ -40,7 +40,7 @@ class BackupRegistroTest {
 
     @Test
     void laCopiaDelGiornoSiRiapreEContieneGliUltimiDati() throws Exception {
-        Path radice = Files.createDirectory(temp.resolve("OneDrive"));
+        Path radice = Files.createDirectory(temp.resolve("Drive"));
         var backup = new BackupRegistro(database, radice.toString(), "Backup/kraken-journal", "Europe/Rome");
 
         backup.esegui().orElseThrow();
@@ -64,8 +64,8 @@ class BackupRegistroTest {
     }
 
     @Test
-    void senzaOneDriveNonCreaUnaCartellaFintaENonLancia() {
-        Path radice = temp.resolve("OneDrive");
+    void senzaDriveNonCreaUnaCartellaFintaENonLancia() {
+        Path radice = temp.resolve("Drive");
 
         assertTrue(new BackupRegistro(database, radice.toString(), "Backup", "Europe/Rome").esegui().isEmpty());
         assertFalse(Files.exists(radice));
