@@ -48,13 +48,16 @@ public class LavoroGiornaliero {
     private final ServizioRegistro servizioRegistro;
     private final TradingJournalService journal;
     private final ProprietaScansione proprieta;
+    private final BackupRegistro backup;
 
     public LavoroGiornaliero(ServizioScansione servizioScansione, ServizioRegistro servizioRegistro,
-                             TradingJournalService journal, ProprietaScansione proprieta) {
+                             TradingJournalService journal, ProprietaScansione proprieta,
+                             BackupRegistro backup) {
         this.servizioScansione = servizioScansione;
         this.servizioRegistro = servizioRegistro;
         this.journal = journal;
         this.proprieta = proprieta;
+        this.backup = backup;
     }
 
     /**
@@ -75,7 +78,19 @@ public class LavoroGiornaliero {
         return servizioRegistro.risolviAperte() + journal.chiudiOperazioniReali();
     }
 
+    /**
+     * Il backup viene per ultimo, cosi' contiene le registrazioni di oggi, e si
+     * fa anche se il lavoro fallisce (Kraken che non risponde, per esempio).
+     */
     public EsitoLavoro esegui() {
+        try {
+            return lavora();
+        } finally {
+            backup.esegui();
+        }
+    }
+
+    private EsitoLavoro lavora() {
         int chiuse = risolvi();
 
         // Ordinate per rotazione: prima le coppie su cui si e' operato meno.

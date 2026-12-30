@@ -46,6 +46,13 @@ giornaliero:
   # il lavoro si sposterebbe di un'ora due volte l'anno.
   fuso: Europe/Rome
 
+# La copia del registro, fatta alla fine del lavoro giornaliero: un file zip al
+# giorno, mai cancellato (pesano pochi KB). Windows mette in OneDrive il percorso
+# della cartella sincronizzata. Se la radice non esiste il backup non si fa.
+backup:
+  radice: ${OneDrive:${user.home}/OneDrive}
+  cartella: Backup/kraken-journal
+
 # Come il journal legge lo storico delle operazioni.
 journal:
   # Sotto questa percentuale della quantita' massima tenuta, quello che resta
