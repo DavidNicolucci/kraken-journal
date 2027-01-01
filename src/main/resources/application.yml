@@ -155,6 +155,8 @@ notizie:
   giorni: 7
   per-moneta: 5
   minuti-in-memoria: 30
+  # Lo scrive ogni mattina un'attivita' programmata di Claude, non l'app.
+  riassunto: ./dati/riassunto-notizie.json
   siti:
     - nome: Cointelegraph
       indirizzo: https://cointelegraph.com/rss

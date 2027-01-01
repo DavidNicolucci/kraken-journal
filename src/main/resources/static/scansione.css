@@ -46,4 +46,6 @@ td.cost{color:var(--cost)}
 .notizieMoneta a{color:var(--ink);text-underline-offset:3px;text-decoration-color:var(--rule-strong)}
 .notizieMoneta a:hover{color:var(--focus)}
 .notizieMoneta .sub{display:block;font-size:11px;font-weight:400;color:var(--ink-soft);margin-top:3px}
+.notizieMoneta .stato{display:block;margin-top:3px;font-weight:400}
+.testoRiassunto{font-family:var(--prose);font-size:17px;line-height:1.5;max-width:64ch}
 @media (max-width:620px){.notizieMoneta{grid-template-columns:1fr}}

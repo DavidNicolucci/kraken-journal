@@ -96,7 +96,7 @@ class ServizioNotizieTest {
         List<String> coppie = List.of("ZECEUR", "NEAREUR", "LINKEUR");
         var scansione = new ProprietaScansione(coppie, 1, 12, 5, 10, 2, 200, 1, 5, 0.5, 15, 15, 2,
                 TipoOrdine.LIMITE, 20, 1.5, null);
-        var notizie = new ProprietaNotizie(7, 2, 30, indirizzi.stream().map(i -> new Sito(i, i)).toList(),
+        var notizie = new ProprietaNotizie(7, 2, 30, "assente.json", indirizzi.stream().map(i -> new Sito(i, i)).toList(),
                 Map.of("ZECEUR", List.of("Zcash", "ZEC"), "NEAREUR", List.of("NEAR"), "LINKEUR", List.of("Chainlink", "LINK")));
         return new ServizioNotizie(new LettoreRss(costruttore.build()), notizie, scansione);
     }

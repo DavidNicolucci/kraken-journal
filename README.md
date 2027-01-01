@@ -6,12 +6,15 @@ Strumenti personali per operare su Kraken con un metodo scritto e misurabile:
 - **Calcolatore**: quantita', pareggio e rapporto rischio/rendimento prima di entrare.
 - **Scansione**: controlla ogni giorno una watchlist fissa contro la checklist della guida.
 - **Notizie**: sotto la scansione, i titoli recenti che nominano le monete della watchlist. Solo da leggere.
+- **Riassunto del mattino**: sotto le notizie, poche righe per moneta scritte da Claude. Solo da leggere.
 - **Registro**: tiene traccia delle operazioni (su carta o reali) e ne misura l'esito in R.
 - **Lavoro giornaliero**: alle 9:00 chiude le operazioni risolte e registra le nuove idonee.
 - **Verifica storica**: fa girare il metodo di oggi sui due anni di candele di Kraken e misura come sarebbe andato.
 - **Simulatore**: stima quante volte, da uno stato come quello di oggi, il prezzo e' salito a 7 giorni, e verifica sull'ultimo anno se saperlo e' servito.
 
-Tutto e' calcolato e scritto da codice deterministico, commento compreso. Dal
+Numeri, commento e controlli vengono da codice deterministico. L'unico testo
+scritto da un'intelligenza artificiale e' il riassunto del mattino, che nessuna
+regola legge. Dal
 computer escono solo quattro cose:
 
 - le chiamate a Kraken;
@@ -185,6 +188,20 @@ giornaliero, il registro e la verifica storica non li usano.
   non risponde la pagina lo dice, e il resto funziona.
 - Se cambia la watchlist, la coppia nuova va aggiunta a `notizie.nomi`:
   senza, l'app lo scrive nel log all'avvio.
+
+### Riassunto del mattino — `GET /api/notizie/riassunto`
+
+Lo scrive Claude con un'attivita' programmata, ogni giorno dopo il lavoro delle
+9:00, nel file `dati/riassunto-notizie.json`. L'app lo legge e lo mostra: non
+chiama nessun servizio di intelligenza artificiale e non ha bisogno di chiavi.
+
+- Dice cosa e' successo a ogni moneta e con quali rischi, con le fonti. Non
+  prevede il prezzo, e le tre regole non lo usano.
+- Le fonti le cerca Claude sul web: non usa gli articoli di Cointelegraph e di
+  Decrypt, le cui condizioni limitano la lettura automatica.
+- Serve il computer acceso con l'app Claude aperta. Se manca, resta il
+  riassunto vecchio e la pagina avvisa che non e' di oggi.
+- Puo' sbagliare: le fonti sono li' per controllare.
 
 ### Registro — `/api/registro`
 
@@ -429,7 +446,8 @@ saperlo e' servito, con il margine d'errore accanto. La scansione applica regole
 se aprire davvero resta una scelta manuale.
 
 I setup della scansione e il commento del journal vengono da codice
-deterministico e testabile. Se in futuro vuoi
+deterministico e testabile. Il riassunto del mattino no, e per questo resta
+fuori da ogni regola. Se in futuro vuoi
 automatizzare l'esecuzione, la chiave con permesso di trading va introdotta solo dopo aver
 usato a lungo `validate=true` per il dry-run.
 

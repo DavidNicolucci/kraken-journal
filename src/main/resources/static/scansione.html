@@ -61,8 +61,12 @@
     <p class="eyebrow">Notizie sulle monete</p>
     <div class="state" id="statoNotizie">Carico le notizie…</div>
     <div id="notizie"></div>
-    <p class="nota" style="margin-top:18px">Da leggere e basta: nessun controllo le usa.
-      Spesso una notizia esce quando il prezzo si è già mosso.</p>
+    <p class="eyebrow" style="margin:30px 0 8px">Riassunto del mattino</p>
+    <div class="state" id="statoRiassunto">Carico il riassunto…</div>
+    <div id="riassunto"></div>
+    <p class="nota" style="margin-top:18px">Da leggere e basta: nessun controllo usa le notizie o il riassunto.
+      Spesso una notizia esce quando il prezzo si è già mosso. Il riassunto lo scrive Claude e può
+      sbagliare: prima di fidarti apri le fonti.</p>
   </section>
 
   <section>
@@ -219,6 +223,34 @@ async function caricaNotizie(){
   }
 }
 
+/* ---------- riassunto del mattino ---------- */
+const NOMI_TONI = { POSITIVO:'positivo', NEGATIVO:'negativo', MISTO:'misto', NEUTRO:'neutro' };
+const CLASSI_TONI = { POSITIVO:'guadagno', NEGATIVO:'perdita' };
+
+async function caricaRiassunto(){
+  try {
+    const [r, operazioni] = await Promise.all([chiedi('/api/notizie/riassunto'), chiedi('/api/registro')]);
+    if (!r.scritto) {
+      $('statoRiassunto').textContent = 'Nessun riassunto ancora: arriva la mattina, dopo il lavoro delle 9.';
+      return;
+    }
+    const aperte = new Set(operazioni.filter(o => o.stato === 'APERTA').map(o => o.coppia));
+    const diOggi = new Date(r.scritto).toDateString() === new Date().toDateString();
+    $('statoRiassunto').textContent = `${diOggi ? 'Scritto oggi' : 'Attenzione, non è di oggi: scritto'} il ${oraData(r.scritto)}.`
+      + (r.monete.length ? '' : ' Nessuna notizia importante sulle monete della watchlist.');
+    $('riassunto').innerHTML = r.monete.map(v => `
+      <div class="notizieMoneta">
+        <p class="coppia">${esc(v.coppia)}<span class="stato ${CLASSI_TONI[v.tono] || ''}">${NOMI_TONI[v.tono] || esc(v.tono)}</span>
+          ${aperte.has(v.coppia) ? '<span class="sub">hai un\'operazione aperta</span>' : ''}</p>
+        <div><p class="testoRiassunto">${esc(v.testo)}</p>
+          <span class="sub">Fonti: ${v.fonti.map(f =>
+            `<a href="${esc(f.link)}" target="_blank" rel="noopener noreferrer">${esc(f.nome)}</a>`).join(', ')}</span></div>
+      </div>`).join('');
+  } catch (e) {
+    $('statoRiassunto').textContent = 'Riassunto non disponibile: ' + e.message;
+  }
+}
+
 /* ---------- azioni ---------- */
 $('bottoneScansione').addEventListener('click', () =>
   conBottone($('bottoneScansione'), 'Scansiono…', caricaScansione));
@@ -268,6 +300,7 @@ caricaStatistiche();
 caricaScansione();
 caricaRegistro();
 caricaNotizie();
+caricaRiassunto();
 </script>
 </body>
 </html>
