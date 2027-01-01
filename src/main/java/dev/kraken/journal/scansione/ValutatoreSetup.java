@@ -13,9 +13,7 @@ import dev.kraken.journal.scansione.dto.Piano;
  * stesso posto da cui le prende il registro quando chiude un'operazione: il
  * piano e la sua misura devono parlare la stessa lingua.
  *
- * Le stesse formule vivono ancora anche dentro calcolatore.html. Finche'
- * restano in due posti divergeranno al primo ritocco: il passo successivo e'
- * far chiamare questo endpoint alla pagina.
+ * Anche il calcolatore le prende da li', con ServizioCalcolatore.
  *
  * L'entrata e' l'ULTIMO PREZZO, non la chiusura di ieri. La regola R6 della
  * guida dice "al prezzo di adesso, non al prezzo che vorrei": calcolare il

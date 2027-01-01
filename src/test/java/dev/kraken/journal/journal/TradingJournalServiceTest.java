@@ -18,6 +18,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.OptionalInt;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -223,7 +224,7 @@ class TradingJournalServiceTest {
         var operazione = reale();
         ServizioRegistro registro = registroCon(operazione);
 
-        assertEquals(1, servizio(kraken, mock(MercatoClient.class), registro).chiudiOperazioniReali());
+        assertEquals(OptionalInt.of(1), servizio(kraken, mock(MercatoClient.class), registro).chiudiOperazioniReali());
 
         var chiusura = ArgumentCaptor.forClass(RisolutoreOperazione.Chiusura.class);
         verify(registro).chiudi(any(), chiusura.capture());
@@ -240,7 +241,7 @@ class TradingJournalServiceTest {
         var operazione = reale();
         ServizioRegistro registro = registroCon(operazione);
 
-        assertEquals(0, servizio(kraken, mock(MercatoClient.class), registro).chiudiOperazioniReali());
+        assertEquals(OptionalInt.of(0), servizio(kraken, mock(MercatoClient.class), registro).chiudiOperazioniReali());
 
         verify(registro).nonEseguita(any(), any());
         verify(registro, never()).chiudi(any(), any());
@@ -254,7 +255,7 @@ class TradingJournalServiceTest {
                 hype("C1", "buy", "72", "30.24", "0.121", REGISTRATA.plus(1, ChronoUnit.HOURS))));
         ServizioRegistro registro = registroCon(reale());
 
-        assertEquals(0, servizio(kraken, mock(MercatoClient.class), registro).chiudiOperazioniReali());
+        assertEquals(OptionalInt.of(0), servizio(kraken, mock(MercatoClient.class), registro).chiudiOperazioniReali());
 
         verify(registro, never()).chiudi(any(), any());
         verify(registro, never()).nonEseguita(any(), any());
@@ -281,7 +282,7 @@ class TradingJournalServiceTest {
                     hype("sell", venduta, "80", REGISTRATA.plus(2, ChronoUnit.DAYS))));
             ServizioRegistro registro = registroCon(reale());
 
-            assertEquals(1, servizio(kraken, mock(MercatoClient.class), registro).chiudiOperazioniReali());
+            assertEquals(OptionalInt.of(1), servizio(kraken, mock(MercatoClient.class), registro).chiudiOperazioniReali());
 
             var chiusura = ArgumentCaptor.forClass(RisolutoreOperazione.Chiusura.class);
             verify(registro).chiudi(any(), chiusura.capture());
@@ -338,7 +339,20 @@ class TradingJournalServiceTest {
         when(kraken.fetchLedger(any(), any())).thenThrow(new KrakenApiException("/0/private/Ledgers", List.of("EGeneral:Permission denied")));
         ServizioRegistro registro = registroCon(reale());
 
-        assertEquals(0, servizio(kraken, mock(MercatoClient.class), registro).chiudiOperazioniReali());
+        assertEquals(OptionalInt.of(0), servizio(kraken, mock(MercatoClient.class), registro).chiudiOperazioniReali());
+
+        verify(registro, never()).nonEseguita(any(), any());
+    }
+
+    /** Kraken non risponde: vuoto e non zero, cosi' il lavoro delle nove sa che deve riprovare. */
+    @Test
+    void seKrakenNonRispondeLeRealiVannoRiprovate() {
+        KrakenClient kraken = kraken();
+        when(kraken.fetchTrades(any(), any()))
+                .thenThrow(new KrakenApiException("/0/private/TradesHistory", List.of("EService:Unavailable")));
+        ServizioRegistro registro = registroCon(reale());
+
+        assertEquals(OptionalInt.empty(), servizio(kraken, mock(MercatoClient.class), registro).chiudiOperazioniReali());
 
         verify(registro, never()).nonEseguita(any(), any());
     }

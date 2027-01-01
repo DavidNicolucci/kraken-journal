@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
@@ -88,14 +89,15 @@ public class TradingJournalService {
      * Chiude le operazioni reali del registro dagli ordini veri: e' la parte
      * del lavoro giornaliero che legge Kraken. Senza ledger non decide niente,
      * perche' un acquisto dall'app non si vedrebbe e l'operazione risulterebbe
-     * mai eseguita; se Kraken non risponde, riprova al giro dopo.
+     * mai eseguita.
      *
-     * @return quante operazioni ha chiuso con un esito.
+     * @return quante operazioni ha chiuso con un esito; vuoto se Kraken non ha
+     *         risposto, e allora il lavoro delle nove riprova.
      */
-    public int chiudiOperazioniReali() {
+    public OptionalInt chiudiOperazioniReali() {
         List<OperazioneRegistrata> aperte = registro.realiAperte();
         if (aperte.isEmpty()) {
-            return 0;
+            return OptionalInt.of(0);
         }
         Instant adesso = Instant.now();
         JournalStats stats;
@@ -103,11 +105,11 @@ public class TradingJournalService {
             stats = statistiche(Instant.EPOCH, adesso);
         } catch (RuntimeException e) {
             log.warn("Operazioni reali non risolvibili ora: {}", e.getMessage());
-            return 0;
+            return OptionalInt.empty();
         }
         if (!stats.ledgerLetto()) {
             log.warn("Operazioni reali non risolvibili senza il ledger: si chiudono a mano o col permesso Query Ledger Entries");
-            return 0;
+            return OptionalInt.of(0);
         }
         Duration finestra = Duration.ofDays(commento.giorniRegistrazione());
         int chiuse = 0;
@@ -120,7 +122,7 @@ public class TradingJournalService {
                 chiuse++;
             }
         }
-        return chiuse;
+        return OptionalInt.of(chiuse);
     }
 
     /** Lo storico intero, per il costo di carico; il periodo decide solo cosa riportare. */

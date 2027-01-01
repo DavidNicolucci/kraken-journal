@@ -32,8 +32,9 @@ import dev.kraken.journal.scansione.TipoOrdine;
  *
  * Resta aperta, e si chiude a mano, quando Kraken non basta: giro ancora in
  * corso, risultato non calcolabile, giro in una valuta diversa da quella
- * registrata, o moneta comprata poco prima della registrazione o dopo la
- * finestra.
+ * registrata, o moneta comprata poco prima della registrazione o appena dopo
+ * la finestra. Un acquisto ancora piu' tardi trova l'operazione gia' "mai
+ * eseguita": per questo l'ordine non riempito si annulla a fine finestra.
  */
 final class ChiusuraReale {
 

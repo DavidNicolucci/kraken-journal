@@ -172,7 +172,7 @@ Si guarda e basta: il lavoro giornaliero e la verifica storica non la usano.
 |---|---|---|
 | `POST` | `/api/registro` | registra un'operazione |
 | `GET` | `/api/registro` | elenca tutte le operazioni |
-| `GET` | `/api/registro/statistiche` | esiti e, per ogni regola su carta e reale, risultato medio in R con margine d'errore |
+| `GET` | `/api/registro/statistiche` | esiti e, per ogni regola, su carta e reale e per versione del metodo, risultato medio in R con margine d'errore |
 | `POST` | `/api/registro/{id}/chiusura` | chiude a mano un'operazione reale: `{"prezzoUscita": 70.5}` |
 | `POST` | `/api/giornaliero/risoluzione` | chiude le operazioni risolte (era `/api/registro/risoluzione`) |
 
@@ -205,8 +205,12 @@ stop o "a mano" se in mezzo. Senza nessun acquisto in quei giorni
 l'operazione e' "mai eseguita" e libera il suo posto. Quando Kraken non basta
 (venduta in un'altra valuta, ledger non leggibile) si chiude a mano, anche
 dalla pagina della scansione. Lo stesso vale se la moneta e' stata comprata nei
-tre giorni prima della registrazione, o dopo i tre giorni: la posizione c'e', e
-il posto resta occupato.
+tre giorni prima della registrazione: la posizione c'e', e il posto resta
+occupato.
+
+**Un ordine non riempito entro tre giorni va annullato su Kraken.** La prima
+mattina dopo i tre giorni l'operazione diventa "mai eseguita" e non si riapre:
+se l'ordine si riempie dopo, la posizione c'e' ma il registro non la segue.
 
 Se la moneta era gia' in carico prima della registrazione, nell'R contano solo
 gli acquisti dell'operazione, e le prime vendite dopo l'acquisto si attribuiscono
@@ -216,7 +220,8 @@ obiettivo o stop: Kraken arrotonda i prezzi degli ordini.
 Il risultato e' espresso in R, dove 1 R e' la perdita reale allo stop,
 commissioni comprese e con lo stop eseguito a mercato. Essendo gia' al netto
 delle commissioni, la soglia da battere e' zero. Le statistiche sono separate
-per regola e per carta/reale, e danno il margine d'errore al 95% sulla media:
+per regola, per carta/reale e per versione del metodo (`VersioneMetodo`: prima e
+dal 28/11/2026), e danno il margine d'errore al 95% sulla media:
 il vantaggio e' misurato solo quando media meno margine resta sopra zero. Con
 15 operazioni chiuse, un terzo all'obiettivo a 2 R, il margine e' di circa
 0,8 R: `registrazioni-per-giudizio` e' il minimo per cominciare a guardare,
@@ -238,7 +243,8 @@ analisi su carta non hanno tetto, perche' non costano commissioni. Alle 9:00 le
 candele giornaliere di Kraken, che chiudono a mezzanotte UTC, sono gia' chiuse
 in qualunque stagione.
 
-Se Kraken non risponde, o se manca qualche coppia, il lavoro delle 9:00 riprova
+Se Kraken non risponde, anche solo sui dati del conto quando c'e' un'operazione
+reale aperta, o se manca qualche coppia, il lavoro delle 9:00 riprova
 ogni due minuti, sei tentativi in tutto. Il log dice quante coppie ha esaminato.
 
 L'orario sta in `giornaliero.cron`: va dopo l'accensione del computer, perche'
@@ -282,9 +288,12 @@ scansione e la verifica. Come nel registro, una coppia con un'operazione
 aperta non ne apre un'altra, e il giudizio usa `registrazioni-per-giudizio` e
 il margine al 95%.
 
-Le differenze dal vivo, tutte nella direzione prudente o neutra:
+Le differenze dal vivo. Le prime due sono prudenti o neutre, la terza e' ottimistica:
 - il controvalore delle 24 ore e' quello della candela, non del ticker;
-- il giorno di entrata si legge sulla giornaliera: conta lo stop, non l'obiettivo.
+- il giorno di entrata si legge sulla giornaliera: conta lo stop, non l'obiettivo;
+- l'ordine limite si riempie sempre, al prezzo delle 9:00. Dal vivo, se il prezzo
+  scappa subito verso l'alto, non si entra proprio nei casi migliori: il
+  risultato vero puo' essere piu' basso.
 
 La pagina mostra anche quante volte ogni controllo ha bocciato: e' il modo
 di vedere quale regola tiene fuori il metodo. Le operazioni dello stesso

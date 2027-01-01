@@ -45,7 +45,9 @@ import dev.kraken.journal.verifica.dto.Riepilogo;
  * - il giorno di entrata si legge sulla candela giornaliera, perche' le
  *   orarie di Kraken non arrivano cosi' indietro. Vale la regola pessimistica
  *   del risolutore: lo stop conta, anche se toccato prima dell'entrata, e
- *   l'obiettivo no.
+ *   l'obiettivo no;
+ * - l'ordine limite si riempie sempre. E' la sola differenza ottimistica: dal
+ *   vivo, se il prezzo scappa subito, non si entra proprio nei casi migliori.
  *
  * L'entrata e' il prezzo vero dell'ora del lavoro giornaliero. Va chiesto a
  * Kraken un giorno per volta, quindi si chiede solo quando i controlli che non

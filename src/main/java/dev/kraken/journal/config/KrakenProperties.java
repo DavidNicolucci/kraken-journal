@@ -9,8 +9,9 @@ import jakarta.validation.constraints.NotBlank;
  * Configurazione del client Kraken.
  * La chiave DEVE essere creata con i soli permessi di lettura che l'app usa:
  * "Query Closed Orders & Trades" (TradesHistory) e "Query Ledger Entries"
- * (Ledgers, per le operazioni fatte dall'app). Nessun permesso di trade,
- * nessun prelievo.
+ * (Ledgers, per le operazioni fatte dall'app), piu' "Query Funds" se si vogliono
+ * le commissioni del conto nel calcolatore (TradeVolume). Nessun permesso di
+ * trade, nessun prelievo.
  */
 @Validated
 @ConfigurationProperties(prefix = "kraken")

@@ -3,6 +3,7 @@ package dev.kraken.journal.giornaliero;
 import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
+import java.util.OptionalInt;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -82,7 +83,8 @@ public class LavoroGiornaliero {
      * fa il lavoro: Spring tratta in modo speciale i valori di ritorno dei
      * metodi annotati, e un metodo void toglie ogni ambiguita'.
      *
-     * Riprova se Kraken non risponde o se manca qualche coppia. Rifarlo non
+     * Riprova se Kraken non risponde, anche solo sui dati del conto, o se manca
+     * qualche coppia. Rifarlo non
      * raddoppia niente: una coppia gia' aperta non si registra due volte.
      */
     @Scheduled(cron = "${giornaliero.cron}", zone = "${giornaliero.fuso}")
@@ -100,11 +102,11 @@ public class LavoroGiornaliero {
     private boolean completo(int tentativo) {
         try {
             EsitoLavoro esito = esegui();
-            if (esito.coppieEsaminate() == esito.coppieInWatchlist()) {
+            if (esito.realiLette() && esito.coppieEsaminate() == esito.coppieInWatchlist()) {
                 return true;
             }
-            log.warn("Lavoro giornaliero, tentativo {} di {}: esaminate {} coppie su {}", tentativo, TENTATIVI,
-                    esito.coppieEsaminate(), esito.coppieInWatchlist());
+            log.warn("Lavoro giornaliero, tentativo {} di {}: esaminate {} coppie su {}, operazioni reali {}", tentativo, TENTATIVI,
+                    esito.coppieEsaminate(), esito.coppieInWatchlist(), esito.realiLette() ? "lette" : "non lette");
         } catch (RuntimeException e) {
             log.warn("Lavoro giornaliero non riuscito, tentativo {} di {}", tentativo, TENTATIVI, e);
         }
@@ -116,7 +118,7 @@ public class LavoroGiornaliero {
      * reali dagli ordini letti da Kraken.
      */
     public int risolvi() {
-        return servizioRegistro.risolviAperte() + journal.chiudiOperazioniReali();
+        return servizioRegistro.risolviAperte() + journal.chiudiOperazioniReali().orElse(0);
     }
 
     /**
@@ -133,7 +135,9 @@ public class LavoroGiornaliero {
     }
 
     private EsitoLavoro lavora() {
-        int chiuse = risolvi();
+        int chiuseSuCarta = servizioRegistro.risolviAperte();
+        OptionalInt chiuseReali = journal.chiudiOperazioniReali();
+        int chiuse = chiuseSuCarta + chiuseReali.orElse(0);
 
         RispostaScansione scansione = servizioScansione.scansiona();
 
@@ -161,7 +165,7 @@ public class LavoroGiornaliero {
         String scelta = aperteReali >= proprieta.posizioniMassime() ? null
                 : idonee.stream().map(Candidato::coppia).filter(c -> !servizioRegistro.realeApertaSu(c)).findFirst().orElse(null);
         return new EsitoLavoro(chiuse, scansione.esaminate(), scansione.inWatchlist(), idonee.size(), registrate, aperteReali,
-                scelta);
+                scelta, chiuseReali.isPresent());
     }
 
     private static NuovaOperazione daCandidato(Candidato c) {
@@ -180,8 +184,9 @@ public class LavoroGiornaliero {
      * @param sceltaPerRotazione la coppia che la rotazione indica per prima, se
      *        c'e' spazio fra le posizioni reali. Null se oggi non c'e' niente, se
      *        le posizioni reali sono al massimo o se quella coppia e' gia' aperta davvero.
+     * @param realiLette false se Kraken non ha risposto sui dati del conto: le operazioni reali vanno riprovate.
      */
     public record EsitoLavoro(int operazioniChiuse, int coppieEsaminate, int coppieInWatchlist, int coppieIdonee, long registrateSuCarta,
-                              long posizioniRealiAperte, String sceltaPerRotazione) {
+                              long posizioniRealiAperte, String sceltaPerRotazione, boolean realiLette) {
     }
 }

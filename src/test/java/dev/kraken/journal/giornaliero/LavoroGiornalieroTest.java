@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.OptionalInt;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,13 +34,15 @@ class LavoroGiornalieroTest {
 
     private final ServizioScansione scansione = mock(ServizioScansione.class);
     private final ServizioRegistro registro = mock(ServizioRegistro.class);
-    private final LavoroGiornaliero lavoro = new LavoroGiornaliero(scansione, registro, mock(TradingJournalService.class),
+    private final TradingJournalService journal = mock(TradingJournalService.class);
+    private final LavoroGiornaliero lavoro = new LavoroGiornaliero(scansione, registro, journal,
             new ProprietaScansione(List.of("XBTEUR", "ETHEUR"), 1_000_000, 12, 5, 10, 2.0, 203, 1, 5, 0.5, 15, 15, 2,
                     TipoOrdine.LIMITE, 20, 1.5, null), mock(BackupRegistro.class), Duration.ZERO);
 
     @BeforeEach
     void ogniRegistrazioneRiesce() {
         when(registro.registraSuCarta(any())).thenReturn(mock(OperazioneRegistrata.class));
+        when(journal.chiudiOperazioniReali()).thenReturn(OptionalInt.of(0));
     }
 
     @Test
@@ -50,6 +53,17 @@ class LavoroGiornalieroTest {
         lavoro.eseguiPianificato();
 
         verify(scansione, times(3)).scansiona();
+    }
+
+    /** La scansione e' riuscita, ma Kraken non ha risposto sui dati del conto: le reali non aspettano domani. */
+    @Test
+    void riprovaAncheSeMancanoSoloLeOperazioniReali() {
+        when(scansione.scansiona()).thenReturn(risposta("XBTEUR", "ETHEUR"));
+        when(journal.chiudiOperazioniReali()).thenReturn(OptionalInt.empty(), OptionalInt.of(1));
+
+        lavoro.eseguiPianificato();
+
+        verify(journal, times(2)).chiudiOperazioniReali();
     }
 
     @Test
