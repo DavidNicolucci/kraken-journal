@@ -38,6 +38,8 @@ versione e' nella storia di git.
    - Query Ledger Entries: serve a leggere gli acquisti fatti dall'app Kraken,
      che non compaiono fra i trade. Senza, il journal funziona lo stesso ma
      dichiara che quelle operazioni mancano.
+   - Query Funds (facoltativo): serve al calcolatore per leggere le tue
+     commissioni. E' di sola lettura, ma fa vedere anche i saldi del conto.
 
    Lascia disabilitati *Create & Modify Orders* e **soprattutto** *Withdraw Funds*.
    Una chiave con permesso di prelievo che finisce in un log e' un conto svuotato.
@@ -95,7 +97,8 @@ mesi fa. Oltre alle metriche per coppia, la risposta contiene:
 - `operazioniChiuse`: i giri completi chiusi nel periodo, dalla prima entrata a
   quando della moneta resta solo polvere;
 - `posizioniAperte`: quello che e' in carico adesso, con il suo costo;
-- `ledgerLetto`: `false` se la chiave non ha il permesso sul ledger;
+- `ledgerLetto`: `false` se la chiave non ha il permesso sul ledger (se Kraken e'
+  solo occupato il journal risponde `503` con il motivo);
 - `storicoCompleto`: `false` se Kraken si e' fermato al tetto di 2.000 voci
   (40 pagine): le vendite di monete comprate prima risultano senza costo di
   carico, e il commento lo dice.
@@ -110,8 +113,9 @@ percentuale (`0.40`, non `0.004`), restituisce:
 
 - quantita' e controvalore per rischiare esattamente la quota scelta. Lo stop
   esce sempre a mercato, come nella scansione: la commissione d'uscita scelta
-  vale per l'obiettivo e il pareggio, e stessa operazione vuol dire stessa
-  quantita' nelle due pagine;
+  vale per l'obiettivo e il pareggio. Finche' le commissioni di Kraken sono
+  quelle di `TipoOrdine`, stessa operazione vuol dire stessa quantita' nelle
+  due pagine;
 - commissioni in entrata e allo stop, e prezzo di pareggio;
 - guadagno, rapporto rischio/rendimento e percentuale di successo minima,
   solo se l'obiettivo e' indicato: senza obiettivo il rapporto non viene inventato;
@@ -119,6 +123,12 @@ percentuale (`0.40`, non `0.004`), restituisce:
   pareggio piu' lontano dello stop, commissioni oltre il 25% del rischio.
 
 Uno stop dalla parte sbagliata dell'entrata restituisce `400` con il motivo.
+
+`GET /api/valutazione/predefiniti` da' alla pagina il capitale e il rischio
+scritti in `application.yml`, e le commissioni del tuo conto lette da Kraken
+(`TradeVolume`, una volta ogni dieci minuti). Serve il permesso *Query Funds*:
+senza, il calcolatore usa quelle di `TipoOrdine` e lo scrive sotto al campo.
+Scansione, registro e verifica storica usano sempre `TipoOrdine`.
 
 ### Scansione — `GET /api/scansione?soloIdonee=false`
 
@@ -170,6 +180,7 @@ Coppia, trigger (`BREAKOUT_20_GIORNI`, `PULLBACK_MEDIA`, `MANUALE`), entrata,
 stop, obiettivo e motivo sono obbligatori: si scrivono **prima** di aprire.
 `reale` e' `false` per le operazioni su carta; un'operazione reale ha anche la
 quantita', e oltre `posizioni-massime` posizioni reali aperte viene rifiutata.
+Lo stesso se su quella moneta c'e' gia' un'operazione reale aperta.
 La coppia si puo' scrivere come si vuole (XBTEUR, XBT/EUR, BTC/EUR): nel
 registro finisce col nome della watchlist. Il rapporto lo calcola il registro,
 e con esso la tariffa dell'operazione, che resta quella anche se poi cambi
@@ -177,8 +188,10 @@ e con esso la tariffa dell'operazione, che resta quella anche se poi cambi
 
 **Le analisi su carta** si chiudono sulle candele chiuse successive alla
 registrazione: allo stop, all'obiettivo o per tempo, dopo `giorni-time-stop`
-giorni pieni, alla chiusura dell'ultimo. Il giorno di registrazione si legge
-sulle candele orarie (Kraken ne tiene trenta giorni): un minimo fatto prima
+giorni pieni, alla chiusura dell'ultimo; vale il numero in vigore quando
+l'operazione e' stata registrata, anche se poi lo cambi. Il giorno di
+registrazione si legge sulle candele orarie (Kraken ne tiene trenta giorni):
+un minimo fatto prima
 dell'entrata non e' uno stop, un obiettivo toccato nel pomeriggio conta. Se in
 una stessa candela vengono toccati sia lo stop sia l'obiettivo, vince **sempre
 lo stop**: la candela non dice quale sia arrivato prima, e la lettura
@@ -191,7 +204,14 @@ il rischio pianificato. Il prezzo medio di uscita dice lo stato: obiettivo,
 stop o "a mano" se in mezzo. Senza nessun acquisto in quei giorni
 l'operazione e' "mai eseguita" e libera il suo posto. Quando Kraken non basta
 (venduta in un'altra valuta, ledger non leggibile) si chiude a mano, anche
-dalla pagina della scansione.
+dalla pagina della scansione. Lo stesso vale se la moneta e' stata comprata nei
+tre giorni prima della registrazione, o dopo i tre giorni: la posizione c'e', e
+il posto resta occupato.
+
+Se la moneta era gia' in carico prima della registrazione, nell'R contano solo
+gli acquisti dell'operazione, e le prime vendite dopo l'acquisto si attribuiscono
+a lei. Un prezzo di uscita entro lo 0,1% da obiettivo o stop vale come
+obiettivo o stop: Kraken arrotonda i prezzi degli ordini.
 
 Il risultato e' espresso in R, dove 1 R e' la perdita reale allo stop,
 commissioni comprese e con lo stop eseguito a mercato. Essendo gia' al netto
@@ -209,13 +229,17 @@ non per concludere.
 2. Esegue la scansione e prende le coppie che superano tutti i controlli.
 3. Le registra tutte **su carta**, saltando le coppie con un'operazione gia' aperta.
 4. Indica la prima coppia per rotazione, quella registrata meno volte, come
-   candidata per un'operazione reale.
+   candidata per un'operazione reale. Salta quelle gia' aperte davvero, e non
+   indica niente se le posizioni reali sono al massimo.
 5. Copia il registro in Google Drive, anche se uno dei passi prima e' fallito.
 
 Le posizioni reali restano al massimo `posizioni-massime` (regola 2.3); le
 analisi su carta non hanno tetto, perche' non costano commissioni. Alle 9:00 le
 candele giornaliere di Kraken, che chiudono a mezzanotte UTC, sono gia' chiuse
 in qualunque stagione.
+
+Se Kraken non risponde, o se manca qualche coppia, il lavoro delle 9:00 riprova
+ogni due minuti, sei tentativi in tutto. Il log dice quante coppie ha esaminato.
 
 L'orario sta in `giornaliero.cron`: va dopo l'accensione del computer, perche'
 un lavoro pianificato a computer spento salta e non viene recuperato. Se il
@@ -247,6 +271,12 @@ Per ogni giorno di ogni coppia della watchlist:
    e decide l'esito con il `RisolutoreOperazione` del registro: stop prima
    dell'obiettivo se la candela li tocca entrambi, time stop, commissioni.
 
+L'entrata e' il prezzo vero dell'ora del lavoro giornaliero (`giornaliero.cron`,
+le 9:00), chiesto a Kraken per ogni mattina dopo una rottura: il primo calcolo
+dopo l'avvio dell'app e' piu' lento, poi i prezzi restano in memoria. Una
+mattina senza prezzo non si simula e compare fra le "Non verificate". La
+mattina in cui scade un time stop la coppia e' gia' libera, come dal vivo.
+
 Nessuna regola ha una copia sua: cambiare una soglia cambia insieme la
 scansione e la verifica. Come nel registro, una coppia con un'operazione
 aperta non ne apre un'altra, e il giudizio usa `registrazioni-per-giudizio` e
@@ -254,7 +284,6 @@ il margine al 95%.
 
 Le differenze dal vivo, tutte nella direzione prudente o neutra:
 - il controvalore delle 24 ore e' quello della candela, non del ticker;
-- il prezzo del mattino e' l'apertura della candela dopo la rottura;
 - il giorno di entrata si legge sulla giornaliera: conta lo stop, non l'obiettivo.
 
 La pagina mostra anche quante volte ogni controllo ha bocciato: e' il modo
@@ -308,7 +337,8 @@ Dal 28/11/2026 sono `LIQUIDITA`, `TREND` e `BREAKOUT`: sulla verifica storica
 distanza dalla media e ampiezza dello stop sceglievano giorni seguiti in media
 da ribassi, `PREZZO_ATTUALE` ripeteva la rottura gia' verificata da `BREAKOUT`,
 su pochi casi, e il metodo con le sole tre regole e' passato da -0,42 R su 16
-operazioni a +0,17 R su 79 (margine 0,22, quindi non ancora dimostrato). Un
+operazioni a +0,17 R su 79 (margine 0,22, quindi non ancora dimostrato; misura
+fatta quando la verifica entrava al prezzo di mezzanotte UTC). Un
 controllo spento non viene valutato ne' dalla scansione ne' dalla verifica.
 Senza la voce valgono tutti e sei. La quantita' non supera mai il capitale.
 
@@ -441,8 +471,8 @@ allora.
 rottura. Ora il controllo `BREAKOUT` fa parte della checklist, e il massimo a
 30 giorni della resistenza esclude la candela di rottura.
 
-**Tariffe da una fonte sola.** `GET /api/tariffe` espone `TipoOrdine`; il
-calcolatore e le tacche del journal le leggono da li'.
+**Tariffe da una fonte sola.** `GET /api/tariffe` espone `TipoOrdine`; le
+tacche del journal le leggono da li'. Il calcolatore le chiede a Kraken.
 
 **Commento senza AI.** `GeneratoreCommento` applica le regole scritte al posto
 del modello: gratis, offline, ripetibile e testabile. Le soglie sono nella

@@ -138,12 +138,17 @@ public class TradingJournalService {
      * Il ledger serve a leggere le operazioni fatte dall'app, ma richiede alla
      * chiave un permesso in piu'. Senza quel permesso il journal funziona lo
      * stesso con i soli trade, e lo dichiara in {@code ledgerLetto}: un errore
-     * qui non deve far sparire le metriche che si possono calcolare.
+     * qui non deve far sparire le metriche che si possono calcolare. Gli altri
+     * errori invece fermano il journal, come per i trade: passano da soli.
      */
     private Storico<KrakenLedgerEntry> ledger(Instant to) {
         try {
             return krakenClient.fetchLedger(Instant.EPOCH, to);
         } catch (KrakenApiException e) {
+            // Kraken occupato non e' un permesso mancante: meglio un errore che chiedere di aggiungerlo.
+            if (!e.permessoNegato()) {
+                throw e;
+            }
             log.warn("Ledger non leggibile, il journal usa i soli trade di Kraken Pro: {}", e.getMessage());
             return null;
         }

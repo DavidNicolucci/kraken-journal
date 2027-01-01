@@ -113,7 +113,7 @@ async function caricaStatistiche(){
       <div class="fig"><dt>Analisi aperte</dt>
         <dd>${s.aperte} <span class="sub">carta e reali insieme</span></dd></div>
       <div class="fig"><dt>Chiuse</dt>
-        <dd>${s.chiuse} <span class="sub">${s.allObiettivo} all'obiettivo, ${s.alloStop} allo stop, ${s.perTempo} per tempo</span></dd></div>`;
+        <dd>${s.chiuse} <span class="sub">${s.allObiettivo} all'obiettivo, ${s.alloStop} allo stop, ${s.perTempo} per tempo${s.aMano ? `, ${s.aMano} a mano` : ''}</span></dd></div>`;
     const gruppi = s.gruppi || [];
     $('gruppiStatistiche').innerHTML = gruppi.length ? `
       <div class="scroller"><table>
@@ -135,6 +135,10 @@ async function caricaStatistiche(){
           ? `<p class="flag ok"><b>${nomeGruppo(g)}: sopra zero anche nel caso peggiore</b>
              Media ${conMargine(g)}: togliendo il margine resta positiva. Il risultato è già al
              netto delle commissioni.</p>`
+          : g.risultatoMedioInR + g.margineInR < 0
+          ? `<p class="flag"><b>${nomeGruppo(g)}: sta perdendo</b>
+             Media ${conMargine(g)}: resta sotto zero anche aggiungendo il margine. Con queste regole
+             ogni operazione costa in media più di quanto rende.</p>`
           : `<p class="flag warn"><b>${nomeGruppo(g)}: il vantaggio non è dimostrato</b>
              Media ${conMargine(g)}: lo zero sta dentro il margine. Il risultato è già al netto
              delle commissioni, quindi non serve un'altra soglia: serve che media meno margine
@@ -190,20 +194,28 @@ $('bottoneScansione').addEventListener('click', () =>
 
 $('bottoneLavoro').addEventListener('click', () =>
   conBottone($('bottoneLavoro'), 'Eseguo…', async () => {
-    const esito = await chiedi('/api/giornaliero', {method:'POST'});
-    /* Prima si ricarica, poi si scrive l'esito: caricaScansione riscrive la
-       stessa riga, e scritto prima l'esito spariva dopo un istante. */
-    await Promise.all([caricaStatistiche(), caricaRegistro(), caricaScansione()]);
-    $('statoScansione').textContent =
-      `Lavoro di oggi: ${esito.operazioniChiuse} chiuse, ${esito.coppieIdonee} idonee, ${esito.registrateSuCarta} registrate su carta.`
-      + (esito.sceltaPerRotazione ? ` La rotazione indica ${esito.sceltaPerRotazione}.` : '');
+    try {
+      const esito = await chiedi('/api/giornaliero', {method:'POST'});
+      /* Prima si ricarica, poi si scrive l'esito: caricaScansione riscrive la
+         stessa riga, e scritto prima l'esito spariva dopo un istante. */
+      await Promise.all([caricaStatistiche(), caricaRegistro(), caricaScansione()]);
+      $('statoScansione').textContent =
+        `Lavoro di oggi: ${esito.operazioniChiuse} chiuse, ${esito.coppieEsaminate} coppie esaminate su ${esito.coppieInWatchlist}, ${esito.coppieIdonee} idonee, ${esito.registrateSuCarta} registrate su carta.`
+        + (esito.sceltaPerRotazione ? ` La rotazione indica ${esito.sceltaPerRotazione}.` : '');
+    } catch (e) {
+      $('statoScansione').textContent = 'Lavoro di oggi non riuscito: ' + e.message;
+    }
   }));
 
 $('bottoneRisoluzione').addEventListener('click', () =>
   conBottone($('bottoneRisoluzione'), 'Chiudo…', async () => {
-    const esito = await chiedi('/api/giornaliero/risoluzione', {method:'POST'});
-    $('statoRegistro').textContent = `${esito.chiuse} operazioni chiuse adesso.`;
-    await Promise.all([caricaStatistiche(), caricaRegistro()]);
+    try {
+      const esito = await chiedi('/api/giornaliero/risoluzione', {method:'POST'});
+      await Promise.all([caricaStatistiche(), caricaRegistro()]);
+      $('statoRegistro').textContent = `${esito.chiuse} operazioni chiuse adesso.`;
+    } catch (e) {
+      $('statoRegistro').textContent = 'Chiusura non riuscita: ' + e.message;
+    }
   }));
 
 $('tabellaRegistro').addEventListener('click', async ev => {

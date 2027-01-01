@@ -57,7 +57,8 @@ public class ServizioRegistro {
      * che abbiano senso insieme. Uno stop sopra l'entrata non e' un campo
      * mancante, e' un'operazione che non esiste.
      *
-     * Un'operazione reale oltre il tetto di posizioni viene rifiutata: il
+     * Un'operazione reale oltre il tetto di posizioni, o su una moneta che ne ha
+     * gia' una aperta, viene rifiutata: il
      * registro si scrive prima di aprire, e se dice di no l'operazione non si
      * apre. La carta invece non ha tetto (regola 2.3).
      */
@@ -78,6 +79,10 @@ public class ServizioRegistro {
         if (nuova.reale() && nuova.quantita() <= 0) {
             throw new IllegalArgumentException("Un'operazione reale ha una quantita': serve a misurarne il rischio");
         }
+        if (nuova.reale() && realeApertaSu(coppia)) {
+            throw new IllegalArgumentException("Hai gia' un'operazione reale aperta su questa moneta (" + coppia
+                    + "): chiudi quella prima di registrarne un'altra");
+        }
         if (nuova.reale() && posizioniRealiAperte() >= proprieta.posizioniMassime()) {
             throw new IllegalArgumentException("Hai gia' " + proprieta.posizioniMassime()
                     + " posizioni reali aperte, il massimo della regola 2.3: questa resta su carta");
@@ -90,7 +95,7 @@ public class ServizioRegistro {
 
         return repository.save(new OperazioneRegistrata(coppia, nuova.trigger(), nuova.entrata(),
                 nuova.stop(), nuova.obiettivo(), nuova.quantita(), rapporto, nuova.motivo(),
-                nuova.reale(), Instant.now(), tipoOrdine));
+                nuova.reale(), Instant.now(), tipoOrdine, proprieta.giorniTimeStop()));
     }
 
     /**
@@ -106,7 +111,7 @@ public class ServizioRegistro {
             try {
                 var chiusura = RisolutoreOperazione.risolvi(operazione,
                         mercatoClient.candeleChiuse(operazione.coppia(), Intervallo.GIORNALIERO), orarie(operazione),
-                        proprieta.giorniTimeStop(), tipoOrdine(operazione));
+                        tipoOrdine(operazione));
                 if (chiusura != null) {
                     operazione.chiudi(chiusura.stato(), chiusura.quando(), chiusura.prezzoUscita(),
                             chiusura.risultatoInR());
@@ -213,6 +218,14 @@ public class ServizioRegistro {
         return repository.existsByCoppiaAndStato(nome(coppia), StatoOperazione.APERTA);
     }
 
+    /** Una posizione vera gia' aperta su quella moneta, in qualunque valuta: non se ne apre una seconda. */
+    @Transactional(readOnly = true)
+    public boolean realeApertaSu(String coppia) {
+        String moneta = pairResolver.resolve(nome(coppia)).base();
+        return repository.findByStatoAndReale(StatoOperazione.APERTA, true).stream()
+                .anyMatch(o -> pairResolver.resolve(o.coppia()).base().equals(moneta));
+    }
+
     /** Quante volte quella coppia e' gia' passata dal registro: serve alla rotazione. */
     @Transactional(readOnly = true)
     public long quanteVolteRegistrata(String coppia) {
@@ -263,6 +276,7 @@ public class ServizioRegistro {
                 conta(chiuse, StatoOperazione.CHIUSA_ALL_OBIETTIVO),
                 conta(chiuse, StatoOperazione.CHIUSA_ALLO_STOP),
                 conta(chiuse, StatoOperazione.CHIUSA_PER_TEMPO),
+                conta(chiuse, StatoOperazione.CHIUSA_A_MANO),
                 posizioniRealiAperte(),
                 proprieta.posizioniMassime(),
                 perGruppo.entrySet().stream().map(v -> gruppo(v.getKey(), v.getValue())).toList());

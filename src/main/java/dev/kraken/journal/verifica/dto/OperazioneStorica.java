@@ -8,8 +8,8 @@ import dev.kraken.journal.registro.StatoOperazione;
  * Un'operazione che il metodo avrebbe registrato nel passato.
  *
  * @param segnale la candela chiusa su cui tutti i controlli erano superati
- * @param entrata l'apertura della candela dopo: e' il prezzo del mattino dopo
- *        la rottura, quello a cui gira il lavoro giornaliero
+ * @param entrata il prezzo vero del mattino dopo la rottura, all'ora del lavoro
+ *        giornaliero
  * @param stato APERTA se alla fine dei dati non era ancora chiusa
  * @param risultatoInR gia' al netto delle commissioni; null se aperta
  */

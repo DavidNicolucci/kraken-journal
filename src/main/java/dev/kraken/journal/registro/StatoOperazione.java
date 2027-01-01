@@ -24,15 +24,22 @@ public enum StatoOperazione {
     CHIUSA_A_MANO,
     NON_ESEGUITA;
 
+    /** Lo 0,1%: quanto un prezzo arrotondato per Kraken puo' scostarsi da quello del piano. */
+    private static final double ARROTONDAMENTO = 0.001;
+
     /** Ha un esito: e' finita allo stop, all'obiettivo, per tempo o a mano. */
     public boolean chiusa() {
         return this != APERTA && this != NON_ESEGUITA;
     }
 
-    /** Lo stato di un'uscita vera, dal prezzo medio a cui si e' venduto. */
+    /**
+     * Lo stato di un'uscita vera, dal prezzo medio a cui si e' venduto. Su
+     * Kraken i prezzi hanno pochi decimali: un obiettivo a 113,1727 diventa un
+     * ordine a 113,17, ed e' comunque l'obiettivo.
+     */
     public static StatoOperazione dallUscita(double prezzoUscita, double stop, double obiettivo) {
-        return prezzoUscita >= obiettivo ? CHIUSA_ALL_OBIETTIVO
-                : prezzoUscita <= stop ? CHIUSA_ALLO_STOP
+        return prezzoUscita >= obiettivo * (1 - ARROTONDAMENTO) ? CHIUSA_ALL_OBIETTIVO
+                : prezzoUscita <= stop * (1 + ARROTONDAMENTO) ? CHIUSA_ALLO_STOP
                 : CHIUSA_A_MANO;
     }
 }

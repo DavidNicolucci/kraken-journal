@@ -11,13 +11,17 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
 import dev.kraken.journal.kraken.PairResolver;
+import dev.kraken.journal.mercato.Intervallo;
 import dev.kraken.journal.mercato.MercatoClient;
+import dev.kraken.journal.mercato.dto.Candela;
 import dev.kraken.journal.registro.dto.NuovaOperazione;
 import dev.kraken.journal.scansione.ProprietaScansione;
 import dev.kraken.journal.scansione.TipoOrdine;
@@ -29,7 +33,7 @@ class ServizioRegistroTest {
     }
 
     private static OperazioneRegistrata chiusa(Trigger trigger, boolean reale, double risultatoInR, Instant registrata) {
-        var operazione = new OperazioneRegistrata("XBTEUR", trigger, 100, 90, 120, 1, 2, "prova", reale, registrata, TipoOrdine.LIMITE);
+        var operazione = new OperazioneRegistrata("XBTEUR", trigger, 100, 90, 120, 1, 2, "prova", reale, registrata, TipoOrdine.LIMITE, 15);
         operazione.chiudi(risultatoInR > 0 ? StatoOperazione.CHIUSA_ALL_OBIETTIVO : StatoOperazione.CHIUSA_ALLO_STOP,
                 registrata.plusSeconds(86400), 100, risultatoInR);
         return operazione;
@@ -101,6 +105,32 @@ class ServizioRegistroTest {
         assertEquals("HYPEEUR", registra("HYPEEUR", 0.42, false).coppia());
     }
 
+    /**
+     * Registrata con un time stop di 15 giorni, poi la configurazione scende a 3:
+     * dopo sei giorni pieni l'operazione e' ancora aperta, perche' il suo resta 15.
+     */
+    @Test
+    void cambiareIlTimeStopNonToccaLeOperazioniGiaAperte() {
+        Instant oggi = Instant.now().truncatedTo(ChronoUnit.DAYS);
+        var vecchia = new OperazioneRegistrata("HYPEEUR", Trigger.BREAKOUT_20_GIORNI, 100, 90, 120, 1, 2, "prova", false,
+                oggi.minus(7, ChronoUnit.DAYS), TipoOrdine.LIMITE, 15);
+        List<Candela> seiGiorniFermi = new ArrayList<>();
+        for (int g = 6; g >= 1; g--) {
+            seiGiorniFermi.add(new Candela(oggi.minus(g, ChronoUnit.DAYS), 100, 101, 99, 100, 100, 1));
+        }
+        MercatoClient mercato = mock(MercatoClient.class);
+        when(mercato.candeleChiuse("HYPEEUR", Intervallo.GIORNALIERO)).thenReturn(seiGiorniFermi);
+        when(repository.findByStatoAndReale(StatoOperazione.APERTA, false)).thenReturn(List.of(vecchia));
+        when(repository.save(any())).thenAnswer(chiamata -> chiamata.getArgument(0));
+        var conTreGiorni = new ServizioRegistro(repository, mercato, new ProprietaScansione(List.of("XBTEUR"), 1_000_000,
+                12, 5, 10, 2.0, 203, 1, 5, 0.5, 3, 15, 2, TipoOrdine.LIMITE, 20, 1.5, null), new PairResolver());
+
+        assertEquals(0, conTreGiorni.risolviAperte());
+        assertEquals(StatoOperazione.APERTA, vecchia.stato());
+        assertEquals(3, conTreGiorni.registra(new NuovaOperazione("HYPEEUR", Trigger.MANUALE, 72, 68, 79.98, 1, "prova",
+                false)).giorniTimeStop(), "una registrata adesso prende il valore nuovo");
+    }
+
     /** Le operazioni reali non si simulano sulle candele: la risoluzione legge solo la carta. */
     @Test
     void laRisoluzioneSulleCandeleRiguardaSoloLaCarta() {
@@ -113,7 +143,7 @@ class ServizioRegistroTest {
     @Test
     void laChiusuraAManoPrendeLoStatoDalPrezzo() {
         var operazione = new OperazioneRegistrata("HYPEEUR", Trigger.MANUALE, 72, 68, 79.98, 0.42, 1.5, "prova",
-                true, Instant.EPOCH, TipoOrdine.LIMITE);
+                true, Instant.EPOCH, TipoOrdine.LIMITE, 15);
         when(repository.findById(7L)).thenReturn(Optional.of(operazione));
 
         servizio.chiudiAMano(7L, 70);
@@ -122,6 +152,8 @@ class ServizioRegistroTest {
         assertEquals((70 - 72 - 72 * 0.004 - 70 * 0.008) / 4.832, operazione.risultatoInR(), 0.000001);
         assertEquals(StatoOperazione.CHIUSA_ALLO_STOP, StatoOperazione.dallUscita(67.5, 68, 79.98));
         assertEquals(StatoOperazione.CHIUSA_ALL_OBIETTIVO, StatoOperazione.dallUscita(79.98, 68, 79.98));
+        assertEquals(StatoOperazione.CHIUSA_ALL_OBIETTIVO, StatoOperazione.dallUscita(113.17, 95, 113.1727), "l'ordine arrotondato");
+        assertEquals(StatoOperazione.CHIUSA_A_MANO, StatoOperazione.dallUscita(112.5, 95, 113.1727));
     }
 
     /** Stesso trigger, regole diverse: due medie, e prima quella delle regole di oggi. */
@@ -144,7 +176,7 @@ class ServizioRegistroTest {
     @Test
     void laNonEseguitaNonContaDaNessunaParte() {
         var mai = new OperazioneRegistrata("HYPEEUR", Trigger.MANUALE, 72, 68, 79.98, 0.42, 1.5, "prova",
-                true, Instant.EPOCH, TipoOrdine.LIMITE);
+                true, Instant.EPOCH, TipoOrdine.LIMITE, 15);
         mai.nonEseguita(Instant.EPOCH.plusSeconds(4 * 86400));
         when(repository.findAll()).thenReturn(List.of(mai, chiusa(Trigger.MANUALE, true, 2)));
 
@@ -175,5 +207,20 @@ class ServizioRegistroTest {
         double[] risultati = {2, 2, 2, 2, 2, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
         assertEquals(0.0, Statistica.media(risultati), 0.000001);
         assertEquals(0.81, Statistica.margine95(risultati), 0.005);
+    }
+
+    /** Due operazioni reali sulla stessa moneta occupavano due posti e si chiudevano sullo stesso giro. */
+    @Test
+    void unaSecondaOperazioneRealeSullaStessaMonetaVieneRifiutata() {
+        when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
+        var aperta = registra("HYPEEUR", 0.42, true);
+        when(repository.findByStatoAndReale(StatoOperazione.APERTA, true)).thenReturn(List.of(aperta));
+
+        for (String coppia : List.of("HYPE/EUR", "HYPEUSD")) {
+            var errore = assertThrows(IllegalArgumentException.class, () -> registra(coppia, 0.42, true));
+            assertTrue(errore.getMessage().startsWith("Hai gia' un'operazione reale aperta su questa moneta"));
+        }
+        assertEquals("XBTEUR", registra("XBTEUR", 0.001, true).coppia());
+        assertEquals("HYPEEUR", registra("HYPEEUR", 0.42, false).coppia(), "la carta non ha questo limite");
     }
 }

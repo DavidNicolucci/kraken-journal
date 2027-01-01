@@ -2,6 +2,7 @@ package dev.kraken.journal.journal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -191,7 +192,7 @@ class TradingJournalServiceTest {
     /** Entrata 72, stop 68, obiettivo 79,98, quantita' 0,42: il rischio pianificato e' 0,42 x 4,832. */
     private static OperazioneRegistrata reale() {
         return new OperazioneRegistrata("HYPEEUR", Trigger.MANUALE, 72, 68, 79.98, 0.42, 1.53, "prova", true,
-                REGISTRATA, TipoOrdine.LIMITE);
+                REGISTRATA, TipoOrdine.LIMITE, 15);
     }
 
     private static ServizioRegistro registroCon(OperazioneRegistrata operazione) {
@@ -257,6 +258,77 @@ class TradingJournalServiceTest {
 
         verify(registro, never()).chiudi(any(), any());
         verify(registro, never()).nonEseguita(any(), any());
+    }
+
+    private static KrakenTrade hype(String verso, String quantita, String prezzo, Instant quando) {
+        BigDecimal costo = new BigDecimal(quantita).multiply(new BigDecimal(prezzo));
+        return new KrakenTrade(verso + quando, "HYPEEUR", BigDecimal.valueOf(quando.getEpochSecond()), verso, "limit",
+                new BigDecimal(prezzo), costo, costo.multiply(new BigDecimal("0.004")), new BigDecimal(quantita),
+                BigDecimal.ZERO, true);
+    }
+
+    /** L'R della stessa operazione fatta da sola: 0,42 comprate a 72 e vendute a 80. */
+    private static final double R_DA_SOLA = 0.42 * (80 * 0.996 - 72 * 1.004) / (0.42 * 4.832);
+
+    /** Una moneta comprata mesi prima non entra nell'R, che si venda solo la parte nuova o tutto. */
+    @Test
+    void laMonetaGiaInCaricoNonEntraNelRisultato() {
+        for (String venduta : List.of("0.42", "1.42")) {
+            KrakenClient kraken = kraken();
+            when(kraken.fetchTrades(any(), any())).thenReturn(storico(
+                    hype("buy", "1", "200", REGISTRATA.minus(60, ChronoUnit.DAYS)),
+                    hype("buy", "0.42", "72", REGISTRATA.plus(1, ChronoUnit.HOURS)),
+                    hype("sell", venduta, "80", REGISTRATA.plus(2, ChronoUnit.DAYS))));
+            ServizioRegistro registro = registroCon(reale());
+
+            assertEquals(1, servizio(kraken, mock(MercatoClient.class), registro).chiudiOperazioniReali());
+
+            var chiusura = ArgumentCaptor.forClass(RisolutoreOperazione.Chiusura.class);
+            verify(registro).chiudi(any(), chiusura.capture());
+            assertEquals(StatoOperazione.CHIUSA_ALL_OBIETTIVO, chiusura.getValue().stato());
+            assertEquals(R_DA_SOLA, chiusura.getValue().risultatoInR(), 0.000001);
+        }
+    }
+
+    @Test
+    void conLaMonetaGiaInCaricoSiAspettaLaVendita() {
+        assertEquals("aperta", esito(hype("buy", "1", "200", REGISTRATA.minus(60, ChronoUnit.DAYS)),
+                hype("buy", "0.42", "72", REGISTRATA.plus(1, ChronoUnit.HOURS))));
+    }
+
+    /** Comprata cinque minuti prima di registrare, o dopo i tre giorni: la posizione c'e', e il posto resta occupato. */
+    @Test
+    void unAcquistoFuoriFinestraNonDiventaMaiEseguito() {
+        assertEquals("aperta", esito(hype("buy", "0.42", "72", REGISTRATA.minus(5, ChronoUnit.MINUTES))));
+        assertEquals("aperta", esito(hype("buy", "0.42", "72", REGISTRATA.plus(84, ChronoUnit.HOURS))));
+    }
+
+    /** Una moneta vecchia, o un giro gia' finito prima della registrazione, non sono questa operazione. */
+    @Test
+    void unaPosizioneVecchiaNonTieneOccupatoIlPosto() {
+        assertEquals("mai eseguita", esito(hype("buy", "1", "200", REGISTRATA.minus(60, ChronoUnit.DAYS))));
+        assertEquals("mai eseguita", esito(hype("buy", "1", "70", REGISTRATA.minus(2, ChronoUnit.DAYS)),
+                hype("sell", "1", "71", REGISTRATA.minus(1, ChronoUnit.DAYS))));
+    }
+
+    private static String esito(KrakenTrade... trade) {
+        KrakenClient kraken = kraken();
+        when(kraken.fetchTrades(any(), any())).thenReturn(storico(trade));
+        ServizioRegistro registro = registroCon(reale());
+        servizio(kraken, mock(MercatoClient.class), registro).chiudiOperazioniReali();
+        verify(registro, never()).chiudi(any(), any());
+        return org.mockito.Mockito.mockingDetails(registro).getInvocations().stream()
+                .anyMatch(i -> i.getMethod().getName().equals("nonEseguita")) ? "mai eseguita" : "aperta";
+    }
+
+    /** Kraken occupato non e' un permesso mancante: il journal si ferma invece di chiedere un permesso che c'e'. */
+    @Test
+    void krakenOccupatoNonEUnPermessoMancante() {
+        KrakenClient kraken = kraken();
+        when(kraken.fetchLedger(any(), any()))
+                .thenThrow(new KrakenApiException("/0/private/Ledgers", List.of("EAPI:Rate limit exceeded")));
+
+        assertThrows(KrakenApiException.class, () -> servizio(kraken).buildJournal(30));
     }
 
     /** Senza ledger un acquisto dall'app non si vede: meglio non decidere che chiamarla mai eseguita. */

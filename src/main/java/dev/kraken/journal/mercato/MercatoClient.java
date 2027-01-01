@@ -28,7 +28,7 @@ import dev.kraken.journal.mercato.dto.Candela;
 import dev.kraken.journal.mercato.dto.Quotazione;
 
 /**
- * Client per gli endpoint PUBBLICI di Kraken: candele e quotazioni.
+ * Client per gli endpoint PUBBLICI di Kraken: candele, quotazioni e scambi.
  *
  * Perche' una classe separata da KrakenClient: quello gestisce le chiamate
  * private, con nonce e firma HMAC, e il suo Javadoc dichiara quella
@@ -48,7 +48,8 @@ public class MercatoClient {
     private static final Logger log = LoggerFactory.getLogger(MercatoClient.class);
     private static final String CANDELE = "/0/public/OHLC";
     private static final String QUOTAZIONI = "/0/public/Ticker";
-    /** Kraken mette in coda ai risultati OHLC una chiave di servizio. */
+    private static final String SCAMBI = "/0/public/Trades";
+    /** Kraken mette in coda ai risultati OHLC e Trades una chiave di servizio. */
     private static final String CHIAVE_DI_SERVIZIO = "last";
     private static final int CHIAMATE_CONTEMPORANEE = 2;
     private static final Duration ATTESA_LIMITE = Duration.ofSeconds(1);
@@ -60,6 +61,8 @@ public class MercatoClient {
     /** Le candele chiuse cambiano una volta per intervallo: riscaricarle a ogni
      *  scansione e' l'unico spreco vero di questo modulo. */
     private final Map<ChiaveCache, List<Candela>> cache = new ConcurrentHashMap<>();
+    /** Il prezzo di un istante passato non cambia piu': si chiede una volta sola. */
+    private final Map<ChiavePrezzo, Double> prezzi = new ConcurrentHashMap<>();
 
     /**
      * @param periodo quanti intervalli sono passati dal 1970: cambia quando si
@@ -67,6 +70,8 @@ public class MercatoClient {
      *        candele orarie restavano vecchie fino a ventiquattro ore.
      */
     private record ChiaveCache(String coppia, Intervallo intervallo, long periodo) {}
+
+    private record ChiavePrezzo(String coppia, Instant istante) {}
 
     @Autowired
     public MercatoClient(RestClient krakenRestClient) {
@@ -142,6 +147,28 @@ public class MercatoClient {
         risultato.fields().forEachRemaining(campo ->
                 quotazioni.put(campo.getKey(), leggiQuotazione(campo.getKey(), campo.getValue())));
         return quotazioni;
+    }
+
+    /**
+     * Il prezzo a un istante del passato: il primo scambio da li' in poi.
+     * Le candele orarie di Kraken arrivano a trenta giorni fa, gli scambi no:
+     * ci sono tutti, anche quelli di due anni fa.
+     */
+    public double prezzoAlle(String coppia, Instant istante) {
+        ChiavePrezzo chiave = new ChiavePrezzo(coppia, istante);
+        Double inCache = prezzi.get(chiave);
+        if (inCache != null) {
+            return inCache;
+        }
+        JsonNode risultato = chiama(SCAMBI + "?pair=" + coppia + "&since=" + istante.getEpochSecond() + "&count=1");
+        for (var campo : risultato.properties()) {
+            if (!CHIAVE_DI_SERVIZIO.equals(campo.getKey()) && !campo.getValue().isEmpty()) {
+                double prezzo = campo.getValue().get(0).get(0).asDouble();
+                prezzi.put(chiave, prezzo);
+                return prezzo;
+            }
+        }
+        throw new KrakenApiException(SCAMBI, List.of("nessuno scambio per " + coppia + " dopo " + istante));
     }
 
     private List<Candela> scarica(String coppia, Intervallo intervallo) {

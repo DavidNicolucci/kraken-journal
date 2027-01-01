@@ -20,8 +20,8 @@ import dev.kraken.journal.scansione.Verso;
  * puo' mancare, ed e' ammessa la vendita allo scoperto. La scansione invece
  * costruisce l'obiettivo a 2 R e tratta solo acquisti.
  *
- * Come nella scansione, lo stop esce sempre a mercato
- * ({@link MatematicaOperazione#USCITA_FORZATA}): la commissione d'uscita
+ * Come nella scansione, lo stop esce sempre a mercato, qui alla tariffa letta
+ * da Kraken ({@link TariffeKraken}): la commissione d'uscita
  * scelta nella pagina vale per l'obiettivo e il pareggio. Prima valeva anche
  * allo stop, e con l'uscita a limite la quantita' superava del 6% il rischio
  * ammesso.
@@ -31,6 +31,12 @@ public class ServizioCalcolatore {
 
     /** Sopra questa quota del rischio, le commissioni meritano un avviso. */
     private static final double QUOTA_COMMISSIONI_PESANTI = 0.25;
+
+    private final TariffeKraken tariffe;
+
+    public ServizioCalcolatore(TariffeKraken tariffe) {
+        this.tariffe = tariffe;
+    }
 
     public EsitoValutazione valuta(RichiestaValutazione richiesta) {
         if (!richiesta.stopCoerente()) {
@@ -42,7 +48,7 @@ public class ServizioCalcolatore {
         double stop = richiesta.stop();
         double cIn = richiesta.commissioneEntrataFrazione();
         double cOut = richiesta.commissioneUscitaFrazione();
-        double cStop = MatematicaOperazione.USCITA_FORZATA.commissione();
+        double cStop = tariffe.attuali().mercato() / 100;
 
         double rischioAmmesso = richiesta.capitale() * richiesta.rischioPercentuale() / 100;
         double perditaPerUnita = MatematicaOperazione.rischioPerUnita(entrata, stop, cIn, cStop);

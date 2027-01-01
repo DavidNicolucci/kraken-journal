@@ -61,7 +61,7 @@ public final class RisolutoreOperazione {
      * @return la chiusura, oppure null se l'operazione e' ancora aperta.
      */
     public static Chiusura risolvi(OperazioneRegistrata operazione, List<Candela> giornaliere, List<Candela> orarie,
-                                   int giorniTimeStop, TipoOrdine tipoOrdine) {
+                                   TipoOrdine tipoOrdine) {
         Instant registrazione = operazione.dataRegistrazione();
         int giorniPieni = 0;
 
@@ -87,7 +87,7 @@ public final class RisolutoreOperazione {
             if (chiusura != null) {
                 return chiusura;
             }
-            if (++giorniPieni >= giorniTimeStop) {
+            if (++giorniPieni >= operazione.giorniTimeStop()) {
                 return chiusura(StatoOperazione.CHIUSA_PER_TEMPO, operazione, fine, candela.chiusura(), tipoOrdine);
             }
         }

@@ -24,6 +24,7 @@ public record StatisticheRegistro(
         long allObiettivo,
         long alloStop,
         long perTempo,
+        long aMano,
         long posizioniRealiAperte,
         int posizioniMassime,
         List<Gruppo> gruppi) {

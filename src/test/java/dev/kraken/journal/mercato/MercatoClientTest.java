@@ -83,6 +83,23 @@ class MercatoClientTest {
         server.verify();
     }
 
+    /** Il primo scambio da quell'istante in poi, chiesto una volta sola: il passato non cambia. */
+    @Test
+    void ilPrezzoAUnIstanteEIlPrimoScambioERestaInMemoria() {
+        RestClient.Builder costruttore = RestClient.builder().baseUrl("https://api.kraken.com");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(costruttore).build();
+        server.expect(requestTo("https://api.kraken.com/0/public/Trades?pair=XBTEUR&since=1758178800&count=1"))
+                .andRespond(withSuccess("""
+                        {"error":[],"result":{"last":"1758178801","XXBTZEUR":[["99000.5","0.01",1758178801.2,"b","l","",7]]}}
+                        """, MediaType.APPLICATION_JSON));
+        MercatoClient client = new MercatoClient(costruttore.build());
+        java.time.Instant alleNove = java.time.Instant.ofEpochSecond(1758178800);
+
+        assertEquals(99000.5, client.prezzoAlle("XBTEUR", alleNove), 0.0001);
+        assertEquals(99000.5, client.prezzoAlle("XBTEUR", alleNove), 0.0001);
+        server.verify();
+    }
+
     @Test
     void ilControvaloreUsaIlPrezzoMedioNonLaChiusura() {
         Candela candela = new Candela(java.time.Instant.EPOCH, 100, 110, 90, 105, 102, 10);

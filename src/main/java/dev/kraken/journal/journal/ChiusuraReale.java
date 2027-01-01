@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 
 import dev.kraken.journal.journal.dto.JournalStats;
@@ -26,9 +27,13 @@ import dev.kraken.journal.scansione.TipoOrdine;
  * del giro diviso il rischio pianificato: quantita' registrata per perdita per
  * unita'. Se si e' comprato il doppio, l'R lo dice.
  *
+ * Se la moneta era gia' in carico prima della registrazione il giro comprende
+ * anche gli acquisti vecchi: allora si misurano solo quelli dell'operazione.
+ *
  * Resta aperta, e si chiude a mano, quando Kraken non basta: giro ancora in
- * corso, risultato non calcolabile, o giro in una valuta diversa da quella
- * registrata.
+ * corso, risultato non calcolabile, giro in una valuta diversa da quella
+ * registrata, o moneta comprata poco prima della registrazione o dopo la
+ * finestra.
  */
 final class ChiusuraReale {
 
@@ -57,7 +62,8 @@ final class ChiusuraReale {
                         && !o.istante().isBefore(registrazione) && !o.istante().isAfter(limite))
                 .min(Comparator.comparing(Ordine::istante));
         if (acquisto.isEmpty()) {
-            return adesso.isAfter(limite) ? Optional.of(Esito.NON_ESEGUITA) : Optional.empty();
+            return !adesso.isAfter(limite) || compratoFuoriFinestra(stats, coppia.base(), registrazione, finestra)
+                    ? Optional.empty() : Optional.of(Esito.NON_ESEGUITA);
         }
         Instant comprato = acquisto.get().istante();
         Optional<OperazioneChiusa> giro = stats.operazioniChiuse().stream()
@@ -66,6 +72,12 @@ final class ChiusuraReale {
                 .findFirst();
         double rischio = operazione.quantita()
                 * MatematicaOperazione.rischioPerUnita(operazione.entrata(), operazione.stop(), tipoOrdine);
+        boolean giaInCarico = giro.map(g -> g.apertura().isBefore(registrazione))
+                .orElseGet(() -> stats.posizioniAperte().stream()
+                        .anyMatch(p -> p.moneta().equals(coppia.base()) && p.apertaDal().isBefore(registrazione)));
+        if (giaInCarico) {
+            return rischio <= 0 ? Optional.empty() : soloLaParteNuova(operazione, rischio, stats, coppia, limite);
+        }
         if (giro.isEmpty() || giro.get().risultato() == null || giro.get().prezzoMedioUscita() == null
                 || !giro.get().valuta().equals(coppia.quote()) || rischio <= 0) {
             return Optional.empty();
@@ -76,5 +88,66 @@ final class ChiusuraReale {
         return Optional.of(new Esito(new RisolutoreOperazione.Chiusura(
                 StatoOperazione.dallUscita(uscita, operazione.stop(), operazione.obiettivo()),
                 giro.get().chiusura(), uscita, risultato.doubleValue() / rischio), false));
+    }
+
+    /**
+     * La moneta e' stata comprata, ma prima della registrazione o dopo la
+     * finestra, ed era ancora in carico dopo la registrazione. Non si sa se e'
+     * questa operazione: resta aperta e si chiude a mano, invece di liberare il
+     * posto di una posizione che c'e' davvero.
+     */
+    private static boolean compratoFuoriFinestra(JournalStats stats, String moneta, Instant registrazione, Duration finestra) {
+        return stats.ordini().stream()
+                .filter(o -> o.acquisto() && !o.conversione() && o.moneta().equals(moneta)
+                        && !o.istante().isBefore(registrazione.minus(finestra)))
+                .anyMatch(o -> stats.operazioniChiuse().stream().noneMatch(g -> g.coppia().startsWith(moneta + "/")
+                        && !g.apertura().isAfter(o.istante()) && !g.chiusura().isBefore(o.istante())
+                        && g.chiusura().isBefore(registrazione)));
+    }
+
+    /**
+     * La moneta era gia' in carico prima della registrazione: il giro intero
+     * porterebbe nell'R anche il risultato degli acquisti vecchi. Si misurano
+     * solo gli acquisti dell'operazione, contro le prime vendite che arrivano
+     * dopo, fino a coprirne la quantita'.
+     */
+    private static Optional<Esito> soloLaParteNuova(OperazioneRegistrata operazione, double rischio, JournalStats stats,
+                                                    PairResolver.Pair coppia, Instant limite) {
+        List<Ordine> ordini = stats.ordini().stream()
+                .filter(o -> !o.conversione() && o.moneta().equals(coppia.base())
+                        && !o.istante().isBefore(operazione.dataRegistrazione()))
+                .sorted(Comparator.comparing(Ordine::istante)).toList();
+        double comprata = 0;
+        double costo = 0;
+        double venduta = 0;
+        double incassato = 0;
+        double commissioni = 0;
+        for (Ordine o : ordini) {
+            double quantita = o.quantita().doubleValue();
+            if (o.acquisto() && o.istante().isAfter(limite) || !o.acquisto() && comprata == 0 || quantita <= 0) {
+                continue;
+            }
+            if (!o.valuta().equals(coppia.quote())) {
+                return Optional.empty();
+            }
+            if (o.acquisto()) {
+                comprata += quantita;
+                costo += o.controvalore().add(o.commissione()).doubleValue();
+                continue;
+            }
+            // Di una vendita piu' grande conta solo la parte che copre l'operazione.
+            double quota = Math.min(quantita, comprata - venduta) / quantita;
+            venduta += quantita * quota;
+            incassato += o.controvalore().doubleValue() * quota;
+            commissioni += o.commissione().doubleValue() * quota;
+            if (comprata - venduta <= comprata * GeneratoreCommento.QUOTA_ESAURITA) {
+                double uscita = incassato / venduta;
+                double risultato = incassato - commissioni - costo * venduta / comprata;
+                return Optional.of(new Esito(new RisolutoreOperazione.Chiusura(
+                        StatoOperazione.dallUscita(uscita, operazione.stop(), operazione.obiettivo()),
+                        o.istante(), uscita, risultato / rischio), false));
+            }
+        }
+        return Optional.empty();
     }
 }

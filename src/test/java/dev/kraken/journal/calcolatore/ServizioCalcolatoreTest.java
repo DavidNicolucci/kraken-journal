@@ -26,7 +26,13 @@ import dev.kraken.journal.scansione.Verso;
  */
 class ServizioCalcolatoreTest {
 
-    private final ServizioCalcolatore servizio = new ServizioCalcolatore();
+    private final ServizioCalcolatore servizio = new ServizioCalcolatore(tariffe(0.40, 0.80));
+
+    private static TariffeKraken tariffe(double limite, double mercato) {
+        TariffeKraken tariffe = org.mockito.Mockito.mock(TariffeKraken.class);
+        org.mockito.Mockito.when(tariffe.attuali()).thenReturn(new TariffeKraken.Tariffe(limite, mercato, null));
+        return tariffe;
+    }
 
     @Test
     void riproduceINumeriDellaPagina() {

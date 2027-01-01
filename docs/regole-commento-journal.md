@@ -322,12 +322,18 @@ giudicarci sopra direbbe solo che non c'era.
   sono una posizione da 50. Per un giro chiuso è il costo più alto tenuto
   insieme (`costoMassimo`), per una posizione aperta il costo di oggi;
   commissioni comprese.
+- **Senza stop minimo:** i 33 EUR valgono se il controllo `AMPIEZZA_STOP` è
+  attivo. Con il controllo spento, com'è adesso, uno stop minimo non c'è: il
+  limite lo danno le commissioni e il capitale, circa 169 EUR, gli stessi
+  della quantità proposta dalla scansione. È un limite molto largo.
 - **Calcolo:** `capitale × rischio-per-operazione / 100`, diviso
   `MatematicaOperazione.rischioPerUnita(1, 1 − ampiezza-stop-minima / 100,
-  tipo-ordine)`. Se cambiano capitale o soglie, cambia da solo.
+  tipo-ordine)`, con 0 al posto di `ampiezza-stop-minima` se `AMPIEZZA_STOP` è
+  spento, e mai più del capitale. Se cambiano capitale o soglie, cambia da solo.
 - **Testo:** "{n} posizioni superano i {max} EUR, la dimensione più alta che il
   metodo consente con il rischio dell'1% e lo stop più stretto ammesso (5%):
-  {coppia} per {costo}, …"
+  {coppia} per {costo}, …" Con `AMPIEZZA_STOP` spento, al posto dello stop più
+  stretto: "anche con uno stop vicinissimo".
 - **Domanda:** "Con quale stop avevi calcolato la quantità di quelle posizioni?"
 - **Nota:** sotto quel limite non si può dire niente: senza lo stop di ogni
   acquisto non si sa se il rischio era l'1%.

@@ -82,11 +82,11 @@ table{margin-top:4px}
     <div class="fields">
       <div class="field">
         <label for="capitale">Capitale totale</label>
-        <input id="capitale" type="number" value="160" min="0" step="1" inputmode="decimal">
+        <input id="capitale" type="number" value="" min="0" step="1" inputmode="decimal">
       </div>
       <div class="field">
         <label for="rischio">Rischio per operazione</label>
-        <input id="rischio" type="number" value="1" min="0.1" max="100" step="0.1" inputmode="decimal">
+        <input id="rischio" type="number" value="" min="0.1" max="100" step="0.1" inputmode="decimal">
         <p class="hint">In percentuale del capitale. Sotto il 2% è la pratica comune.</p>
       </div>
       <div class="field">
@@ -112,6 +112,7 @@ table{margin-top:4px}
       <div class="field">
         <label for="feeIn">Commissione in entrata</label>
         <select id="feeIn"></select>
+        <p class="hint" id="fonteTariffe"></p>
       </div>
       <div class="field">
         <label for="feeOut">Commissione all'obiettivo</label>
@@ -329,7 +330,7 @@ function mostra(v, e){
       <tr><td>Perdita per unità</td><td>distanza + commissioni sui due lati</td><td>${prz(e.perditaPerUnita)}</td></tr>
       <tr><td>Quantità</td><td>${fmt(e.rischioAmmesso,2)} &divide; ${prz(e.perditaPerUnita)}</td><td>${qta(e.quantita)}</td></tr>
       <tr><td>Commissione in entrata</td><td>${fmt(e.controvalore)} &times; ${pct(v.commissioneEntrata)}</td><td>${fmt(e.commissioneInEntrata,3)}</td></tr>
-      <tr><td>Commissione in uscita allo stop, a mercato</td><td>${fmt(e.quantita*v.stop)} &times; ${pct(tariffe.MERCATO)}</td><td>${fmt(e.commissioneInUscitaAlloStop,3)}</td></tr>
+      <tr><td>Commissione in uscita allo stop, a mercato</td><td>${fmt(e.quantita*v.stop)} &times; ${pct(tariffe.mercato)}</td><td>${fmt(e.commissioneInUscitaAlloStop,3)}</td></tr>
       <tr><td>Prezzo di pareggio</td><td>${acquisto
           ? `${prz(v.entrata)} &times; (1 + ${pct(v.commissioneEntrata)}) &divide; (1 &minus; ${pct(v.commissioneUscita)})`
           : `${prz(v.entrata)} &times; (1 &minus; ${pct(v.commissioneEntrata)}) &divide; (1 + ${pct(v.commissioneUscita)})`}</td><td>${prz(e.pareggio)}</td></tr>
@@ -378,20 +379,25 @@ function disponiEtichette(axis){
 window.addEventListener('resize', () => disponiEtichette($('axis')));
 document.fonts?.ready.then(() => disponiEtichette($('axis')));
 
-/* Le tariffe arrivano dal server, da TipoOrdine: erano scritte qui, nel
-   journal e in Java, e al primo cambio di livello si sarebbero aggiornate in
-   un posto solo. Si parte da "a mercato" su entrambi i lati, il caso peggiore. */
-const NOMI_ORDINI = {LIMITE:'ordine limite', MERCATO:'ordine a mercato'};
-/** Serve anche al dettaglio dei conti: lo stop paga sempre la tariffa a mercato. */
+/* Tutto quello da cui parte la pagina arriva dal server: capitale, rischio e tipo
+   di ordine da application.yml, le commissioni da Kraken, al livello del conto.
+   La tariffa a mercato serve anche al dettaglio dei conti: lo stop paga sempre quella. */
 let tariffe = {};
-async function caricaTariffe(){
-  const risposta = await fetch('/api/tariffe');
+async function caricaPredefiniti(){
+  const risposta = await fetch('/api/valutazione/predefiniti');
   if (!risposta.ok) throw new Error('il server ha risposto ' + risposta.status);
-  tariffe = await risposta.json();
-  const opzioni = Object.entries(tariffe).map(([tipo, p]) =>
-    `<option value="${p}"${tipo === 'MERCATO' ? ' selected' : ''}>${pct(p)} — ${NOMI_ORDINI[tipo] || tipo}</option>`).join('');
+  const p = await risposta.json();
+  $('capitale').value = p.capitale;
+  $('rischio').value = p.rischioPercentuale;
+  tariffe = p.tariffe;
+  const opzione = (tipo, tariffa, nome) =>
+    `<option value="${tariffa}"${tipo === p.tipoOrdine ? ' selected' : ''}>${pct(tariffa)} — ${nome}</option>`;
+  const opzioni = opzione('LIMITE', tariffe.limite, 'ordine limite') + opzione('MERCATO', tariffe.mercato, 'ordine a mercato');
   $('feeIn').innerHTML = opzioni;
   $('feeOut').innerHTML = opzioni;
+  $('fonteTariffe').textContent = tariffe.problema
+    ? `Non lette da Kraken: ${tariffe.problema}. Uso quelle scritte nell'app.`
+    : 'Lette da Kraken, al livello attuale del tuo conto.';
 }
 
 ids.forEach(id => $(id).addEventListener('input', calcola));
@@ -402,9 +408,9 @@ $('direzione').addEventListener('click', ev => {
   b.setAttribute('aria-pressed','true');
   calcola();
 });
-caricaTariffe()
+caricaPredefiniti()
   .then(chiedi)
-  .catch(e => svuota(`<p class="flag"><b>Tariffe non disponibili</b>${e.message}</p>`));
+  .catch(e => svuota(`<p class="flag"><b>Tariffe o capitale non disponibili</b>${e.message}</p>`));
 </script>
 </body>
 </html>

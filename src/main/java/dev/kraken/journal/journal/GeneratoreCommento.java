@@ -45,6 +45,7 @@ import dev.kraken.journal.journal.dto.PosizioneAperta;
 import dev.kraken.journal.journal.dto.TotaliValuta;
 import dev.kraken.journal.kraken.PairResolver;
 import dev.kraken.journal.registro.OperazioneRegistrata;
+import dev.kraken.journal.scansione.Controllo;
 import dev.kraken.journal.scansione.MatematicaOperazione;
 import dev.kraken.journal.scansione.ProprietaScansione;
 import dev.kraken.journal.scansione.TipoOrdine;
@@ -65,7 +66,7 @@ public class GeneratoreCommento {
     private static final int DOMANDE_MASSIME = 3;
     private static final int ELENCO_MASSIMO = 6;
     /** Sotto il 2% della quantita' registrata un'operazione e' riempita: il resto sono commissioni e arrotondamenti. */
-    private static final double QUOTA_ESAURITA = 0.02;
+    static final double QUOTA_ESAURITA = 0.02;
     private static final BigDecimal CENTO = BigDecimal.valueOf(100);
     private static final MathContext MC = MathContext.DECIMAL64;
 
@@ -492,11 +493,13 @@ public class GeneratoreCommento {
         if (oltre.isEmpty()) {
             return Optional.empty();
         }
-        String testo = "%s %s i %s %s, la dimensione più alta che il metodo consente con il rischio %s "
-                + "e lo stop più stretto ammesso (%s): %s.";
+        String testo = "%s %s i %s %s, la dimensione più alta che il metodo consente con il rischio %s %s: %s.";
+        String conQualeStop = stopMinimoAttivo()
+                ? "e lo stop più stretto ammesso (" + quota(scansione.ampiezzaStopMinima()) + ")"
+                : "anche con uno stop vicinissimo";
         return Voce.nuova(testo.formatted(plurale(oltre.size(), "posizione", "posizioni"), oltre.size() == 1 ? "supera" : "superano",
                         numero(massimo, 0), d.valutaWatchlist, di(quota(scansione.rischioPerOperazione())),
-                        quota(scansione.ampiezzaStopMinima()), elenco(oltre, ELENCO_MASSIMO, "altre")),
+                        conQualeStop, elenco(oltre, ELENCO_MASSIMO, "altre")),
                 "Con quale stop avevi calcolato la quantità di " + (oltre.size() == 1 ? "quella posizione?" : "quelle posizioni?"));
     }
 
@@ -504,11 +507,18 @@ public class GeneratoreCommento {
      * Il controvalore che, con lo stop piu' stretto ammesso, rischia esattamente
      * la quota scelta del capitale. Con uno stop piu' largo la dimensione giusta
      * e' piu' piccola: sopra questo numero il rischio e' oltre il metodo comunque.
+     *
+     * Con AMPIEZZA_STOP spento uno stop minimo non c'e': restano le commissioni e
+     * il capitale, gli stessi limiti della quantita' di ValutatoreSetup.
      */
     double dimensioneMassima() {
-        double rischioPerEuro = MatematicaOperazione.rischioPerUnita(1, 1 - scansione.ampiezzaStopMinima() / 100,
-                scansione.tipoOrdine());
-        return scansione.rischioAmmesso() / rischioPerEuro;
+        double stopMinimo = stopMinimoAttivo() ? scansione.ampiezzaStopMinima() : 0;
+        double rischioPerEuro = MatematicaOperazione.rischioPerUnita(1, 1 - stopMinimo / 100, scansione.tipoOrdine());
+        return Math.min(scansione.rischioAmmesso() / rischioPerEuro, scansione.capitale());
+    }
+
+    private boolean stopMinimoAttivo() {
+        return scansione.controlliAttivi().contains(Controllo.AMPIEZZA_STOP);
     }
 
     /** E10 — Piu' posizioni aperte insieme di quelle previste. */

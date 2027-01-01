@@ -142,4 +142,24 @@ class KrakenClientTest {
         assertEquals(Boolean.TRUE, trade.get(0).maker());
         server.verify();
     }
+
+    /** I nomi dei campi e i numeri fra virgolette sono quelli della documentazione di Kraken. */
+    @Test
+    void leggeLeTariffeDelConto() {
+        RestClient.Builder costruttore = RestClient.builder().baseUrl("https://api.kraken.com");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(costruttore).build();
+        server.expect(requestTo("https://api.kraken.com/0/private/TradeVolume")).andRespond(withSuccess("""
+                {"error":[],"result":{"currency":"ZUSD","volume":"120.5",
+                  "fees":{"XXBTZEUR":{"fee":"0.8000","minfee":"0.0500","maxfee":"0.8000","nextfee":"0.6000"}},
+                  "fees_maker":{"XXBTZEUR":{"fee":"0.4000","minfee":"0.0000","maxfee":"0.4000","nextfee":"0.3000"}}}}
+                """, MediaType.APPLICATION_JSON));
+        var proprieta = new KrakenProperties("https://api.kraken.com", "chiave", SEGRETO);
+        var client = new KrakenClient(costruttore.build(), new KrakenSigner(proprieta), proprieta, Duration.ZERO);
+
+        var tariffe = client.fetchTariffe("XBTEUR");
+
+        assertEquals(0.8, tariffe.fees().get("XXBTZEUR").fee());
+        assertEquals(0.4, tariffe.feesMaker().get("XXBTZEUR").fee());
+        server.verify();
+    }
 }

@@ -11,6 +11,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -22,6 +23,7 @@ import dev.kraken.journal.kraken.dto.KrakenLedgerEntry;
 import dev.kraken.journal.kraken.dto.KrakenTrade;
 import dev.kraken.journal.registro.OperazioneRegistrata;
 import dev.kraken.journal.registro.Trigger;
+import dev.kraken.journal.scansione.Controllo;
 import dev.kraken.journal.scansione.ProprietaScansione;
 import dev.kraken.journal.scansione.TipoOrdine;
 
@@ -46,6 +48,9 @@ class GeneratoreCommentoTest {
     private Cambi cambi = Cambi.NESSUNO;
 
     // ------------------------------------------------------------ supporto
+
+    /** Null: tutti, come quando la voce manca dalla configurazione. */
+    private Set<Controllo> controlliAttivi;
 
     private GeneratoreCommentoTest ordine(String pair, String tipo, String costo, String commissione, String quantita,
                                           String quando, Boolean maker) {
@@ -79,7 +84,7 @@ class GeneratoreCommentoTest {
 
     private JournalReport commento() {
         var proprietaScansione = new ProprietaScansione(List.of("XBTEUR", "ETHEUR", "SOLEUR"), 1_000_000, 12,
-                5, 10, 2.0, 203, 1, 5, 0.5, 15, registrazioniPerGiudizio, 2, TipoOrdine.LIMITE, 20, 1.5, null);
+                5, 10, 2.0, 203, 1, 5, 0.5, 15, registrazioniPerGiudizio, 2, TipoOrdine.LIMITE, 20, 1.5, controlliAttivi);
         var generatore = new GeneratoreCommento(new ProprietaCommento(metodoDal, 50, 50, 2, 3),
                 proprietaScansione, new PairResolver(), ROMA);
         var storia = new StoriaOperazioni(new PairResolver()).componi(trade, ledgerLetto ? ledger : null);
@@ -280,7 +285,7 @@ class GeneratoreCommentoTest {
     @Test
     void d3_pareggio() {
         registro.add(new OperazioneRegistrata("SOLEUR", Trigger.BREAKOUT_20_GIORNI, 100, 94, 112, 0.2, 2,
-                "rottura", true, Instant.parse("2026-11-28T07:00:00Z"), TipoOrdine.LIMITE));
+                "rottura", true, Instant.parse("2026-11-28T07:00:00Z"), TipoOrdine.LIMITE, 15));
         ordine("SOLEUR", "buy", "20.00", "0.16", "0.2", "2026-11-28T10:00:00Z", false);
         assertEquals("Con commissioni medie dello 0,80% per lato, il prezzo deve salire almeno dell'1,61% "
                 + "solo per chiudere in pari.", voce(commento(), "Con commissioni medie"));
@@ -309,14 +314,14 @@ class GeneratoreCommentoTest {
     @Test
     void e8_acquistoRegistratoPrima() {
         registro.add(new OperazioneRegistrata("SOLEUR", Trigger.BREAKOUT_20_GIORNI, 100, 94, 112, 0.3, 2,
-                "rottura", true, Instant.parse("2026-11-20T07:00:00Z"), TipoOrdine.LIMITE));
+                "rottura", true, Instant.parse("2026-11-20T07:00:00Z"), TipoOrdine.LIMITE, 15));
         compra("SOLEUR", "30.00", "0.3", "2026-11-20T10:00:00Z");
         assertTrue(nessunaVoce(commento(), "nel registro"));
     }
 
     private void registraReale(String coppia, double quantita, String quando) {
         registro.add(new OperazioneRegistrata(coppia, Trigger.BREAKOUT_20_GIORNI, 100, 94, 112, quantita, 2,
-                "rottura", true, Instant.parse(quando), TipoOrdine.LIMITE));
+                "rottura", true, Instant.parse(quando), TipoOrdine.LIMITE, 15));
     }
 
     /** Un'operazione eseguita in due ordini e' coperta per intero. */
@@ -354,6 +359,18 @@ class GeneratoreCommentoTest {
         String voce = voce(commento(), "1 posizione supera");
         assertEquals("1 posizione supera i 33 EUR, la dimensione più alta che il metodo consente con il rischio "
                 + "dell'1% e lo stop più stretto ammesso (5%): SOL/EUR per 60,24 EUR.", voce);
+    }
+
+    /** Con AMPIEZZA_STOP spento non c'e' uno stop minimo: una quantita' proposta dalla scansione non e' un errore. */
+    @Test
+    void e9_senzaLoStopMinimoIlLimiteLoDannoLeCommissioni() {
+        controlliAttivi = Set.of(Controllo.LIQUIDITA, Controllo.TREND, Controllo.BREAKOUT);
+        compra("SOLEUR", "64.00", "0.6", "2026-11-20T10:00:00Z");
+        assertTrue(commento().observedPatterns().stream().noneMatch(v -> v.contains("la dimensione più alta")));
+
+        compra("ETHEUR", "180.00", "0.1", "2026-11-20T11:00:00Z");
+        assertEquals("1 posizione supera i 169 EUR, la dimensione più alta che il metodo consente con il rischio "
+                + "dell'1% anche con uno stop vicinissimo: ETH/EUR per 180,72 EUR.", voce(commento(), "1 posizione supera"));
     }
 
     /** Due acquisti da 25 EUR passavano uno per uno: insieme sono una posizione da 50. */

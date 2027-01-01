@@ -4,17 +4,21 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 
 import dev.kraken.journal.mercato.dto.Candela;
 import dev.kraken.journal.registro.StatoOperazione;
 import dev.kraken.journal.scansione.CalcolatoreIndicatori;
+import dev.kraken.journal.scansione.Controllo;
 import dev.kraken.journal.scansione.ProprietaScansione;
 import dev.kraken.journal.scansione.TipoOrdine;
 import dev.kraken.journal.scansione.ValutatoreSetup;
@@ -26,19 +30,20 @@ class VerificaStoricaTest {
 
     private static final Instant INIZIO = Instant.parse("2025-01-01T00:00:00Z");
     private static final int ROTTURA = 80;
+    private static final Duration ORE = Duration.ofHours(8);
     private static final ProprietaScansione PROPRIETA = new ProprietaScansione(List.of("XBTEUR"), 1000, 12, 3, 10,
             2.0, 203, 1, 5, 0.5, 15, 3, 2, TipoOrdine.LIMITE, 20, 1.5, null);
     private static final ValutatoreSetup VALUTATORE = new ValutatoreSetup(PROPRIETA);
 
     /**
      * Ottanta giorni piatti, poi una chiusura sopra il massimo con il triplo del
-     * volume: il segnale e' quella candela, l'entrata l'apertura del giorno dopo.
+     * volume: il segnale e' quella candela, l'entrata il prezzo del mattino dopo.
      */
     @Test
     void unaRotturaDiventaUnOperazioneConLoStessoPianoDellaScansione() {
         List<Candela> candele = rotturaPoi(g -> 103.2 * (1 + 0.015 * (g - ROTTURA)));
 
-        EsitoCoppia esito = VerificaStorica.simula("XBTEUR", candele, PROPRIETA, VALUTATORE);
+        EsitoCoppia esito = simula(candele, aperture(candele));
 
         OperazioneStorica prima = esito.operazioni().get(0);
         assertEquals(giorno(ROTTURA), prima.segnale());
@@ -53,11 +58,50 @@ class VerificaStoricaTest {
     void ilSegnaleNonGuardaIlFuturo() {
         List<Candela> crollo = rotturaPoi(g -> g == ROTTURA + 1 ? 103.2 : 95);
 
-        OperazioneStorica prima = VerificaStorica.simula("XBTEUR", crollo, PROPRIETA, VALUTATORE).operazioni().get(0);
+        OperazioneStorica prima = simula(crollo, aperture(crollo)).operazioni().get(0);
 
         assertEquals(giorno(ROTTURA), prima.segnale());
         assertEquals(StatoOperazione.CHIUSA_ALLO_STOP, prima.stato());
         assertTrue(prima.risultatoInR() < -1, "apertura sotto lo stop: si esce peggio dello stop, " + prima.risultatoInR());
+    }
+
+    /** L'apertura di mezzanotte e' 103,2, alle nove il prezzo e' 104: si entra a 104, e il piano si fa su quello. */
+    @Test
+    void lEntrataEIlPrezzoDelleNoveNonQuelloDiMezzanotte() {
+        List<Candela> candele = rotturaPoi(g -> 103.2 * (1 + 0.015 * (g - ROTTURA)));
+        List<Instant> chiesti = new ArrayList<>();
+
+        OperazioneStorica prima = simula(candele, istante -> {
+            chiesti.add(istante);
+            return 104.0;
+        }).operazioni().get(0);
+
+        assertEquals(104, prima.entrata(), 1e-9);
+        assertEquals(VALUTATORE.valuta(104, CalcolatoreIndicatori.calcola(candele.subList(0, ROTTURA + 1), 5, 20)).obiettivo(),
+                prima.obiettivo(), 1e-9);
+        assertEquals(giorno(ROTTURA + 1).plus(ORE), chiesti.get(0), "solo le mattine dopo una rottura chiedono il prezzo");
+    }
+
+    /** Senza il prezzo delle nove non si torna a quello di mezzanotte: la mattina si dichiara. */
+    @Test
+    void unaMattinaSenzaPrezzoNonSiSimula() {
+        EsitoCoppia esito = simula(rotturaPoi(g -> 103.2), istante -> null);
+
+        assertTrue(esito.operazioni().isEmpty());
+        assertEquals(List.of(giorno(ROTTURA + 1).plus(ORE)), esito.senzaPrezzo());
+    }
+
+    /** Alle nove il prezzo e' gia' sotto lo stop: il registro la rifiuterebbe, e la verifica fa lo stesso. */
+    @Test
+    void unPrezzoGiaSottoLoStopNonApreNiente() {
+        ProprietaScansione treControlli = new ProprietaScansione(List.of("XBTEUR"), 1000, 12, 3, 10, 2.0, 203, 1, 5, 0.5,
+                15, 3, 2, TipoOrdine.LIMITE, 20, 1.5, Set.of(Controllo.LIQUIDITA, Controllo.TREND, Controllo.BREAKOUT));
+
+        EsitoCoppia esito = VerificaStorica.simula("XBTEUR", rotturaPoi(g -> 103.2), treControlli,
+                new ValutatoreSetup(treControlli), inizio -> inizio.plus(ORE), istante -> 90.0);
+
+        assertTrue(esito.operazioni().isEmpty());
+        assertTrue(esito.senzaPrezzo().isEmpty());
     }
 
     /** Come nel registro: con un'operazione aperta sulla coppia, le rotture successive non contano. */
@@ -74,7 +118,7 @@ class VerificaStoricaTest {
                     Math.min(apertura, prezzo) * 0.99, prezzo, prezzo, volume));
         }
 
-        EsitoCoppia esito = VerificaStorica.simula("XBTEUR", candele, PROPRIETA, VALUTATORE);
+        EsitoCoppia esito = simula(candele, aperture(candele));
 
         assertFalse(esito.operazioni().isEmpty());
         for (int i = 1; i < esito.operazioni().size(); i++) {
@@ -84,6 +128,24 @@ class VerificaStoricaTest {
                     "entrata il " + dopo.segnale().plus(1, ChronoUnit.DAYS) + " con la precedente chiusa il " + prima.chiusura());
         }
         esito.bocciature().values().forEach(volte -> assertTrue(volte <= esito.giorni()));
+    }
+
+    /**
+     * Dal vivo alle nove si chiude l'operazione scaduta e subito dopo si
+     * registra: una rottura nell'ultimo giorno del time stop vale.
+     */
+    @Test
+    void laMattinaDelTimeStopLaCoppiaEGiaLibera() {
+        int ultimo = ROTTURA + 16;
+        List<Candela> candele = rotturaPoi(g -> g < ultimo ? 103.2 : 106);
+        Candela c = candele.get(ultimo);
+        candele.set(ultimo, new Candela(c.istante(), 103.2, 106.2, 103, 106, 106, 5000));
+
+        List<OperazioneStorica> operazioni = simula(candele, aperture(candele)).operazioni();
+
+        assertEquals(StatoOperazione.CHIUSA_PER_TEMPO, operazioni.get(0).stato());
+        assertEquals(giorno(ultimo + 1), operazioni.get(0).chiusura());
+        assertEquals(giorno(ultimo), operazioni.get(1).segnale());
     }
 
     @Test
@@ -98,6 +160,16 @@ class VerificaStoricaTest {
         assertEquals(2, conAperta.chiuse());
         assertEquals(1.0, conAperta.sommaInR(), 1e-12);
         assertEquals(0.5, conAperta.percentualeVincenti(), 1e-12);
+    }
+
+    private static EsitoCoppia simula(List<Candela> candele, Function<Instant, Double> prezzoAlle) {
+        return VerificaStorica.simula("XBTEUR", candele, PROPRIETA, VALUTATORE, inizio -> inizio.plus(ORE), prezzoAlle);
+    }
+
+    /** Alle nove il prezzo e' ancora quello di apertura. */
+    private static Function<Instant, Double> aperture(List<Candela> candele) {
+        return istante -> candele.stream().filter(c -> c.istante().plus(ORE).equals(istante))
+                .findFirst().orElseThrow().apertura();
     }
 
     private static Riepilogo riepilogo(Double... risultati) {

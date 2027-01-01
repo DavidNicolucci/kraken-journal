@@ -25,7 +25,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param giorniTimeStop dopo quanti giorni si chiude comunque un'operazione
  *        che non e' andata ne' allo stop ne' all'obiettivo. Sta qui e non nel
  *        registro perche' e' una regola di metodo, e le regole di metodo
- *        vivono in un posto solo.
+ *        vivono in un posto solo. Un valore nuovo vale per le operazioni
+ *        registrate da li' in poi: quelle gia' aperte tengono il loro.
  * @param registrazioniPerGiudizio quante operazioni chiuse servono prima di
  *        poter dire qualcosa su una regola. Sotto questo numero il risultato
  *        medio e' rumore, e il registro lo dichiara invece di lasciarlo

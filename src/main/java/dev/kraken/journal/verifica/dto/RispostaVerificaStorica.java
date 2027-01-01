@@ -14,7 +14,8 @@ import dev.kraken.journal.scansione.Controllo;
  *        dice quale regola tiene fuori il metodo, e quanto spesso
  * @param rischioPerOperazione quanto vale una R in euro, col capitale di oggi
  * @param casiPerGiudizio sotto quante operazioni chiuse il giudizio e' POCHI_CASI
- * @param escluse coppie senza abbastanza candele o non scaricate, col motivo
+ * @param escluse coppie senza abbastanza candele o non scaricate, col motivo;
+ *        e le singole mattine senza il prezzo di entrata
  */
 public record RispostaVerificaStorica(
         Instant istante,

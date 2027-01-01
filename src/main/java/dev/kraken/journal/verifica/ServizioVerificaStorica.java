@@ -1,6 +1,7 @@
 package dev.kraken.journal.verifica;
 
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -8,6 +9,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.support.CronExpression;
 import org.springframework.stereotype.Service;
 
 import dev.kraken.journal.mercato.Intervallo;
@@ -30,14 +35,22 @@ import dev.kraken.journal.verifica.dto.RispostaVerificaStorica;
 @Service
 public class ServizioVerificaStorica {
 
+    private static final Logger log = LoggerFactory.getLogger(ServizioVerificaStorica.class);
+
     private final MercatoClient mercatoClient;
     private final ProprietaScansione proprieta;
     private final ValutatoreSetup valutatore;
+    private final CronExpression cron;
+    private final ZoneId fuso;
 
-    public ServizioVerificaStorica(MercatoClient mercatoClient, ProprietaScansione proprieta, ValutatoreSetup valutatore) {
+    /** @param cron lo stesso orario del lavoro giornaliero: la verifica entra al prezzo di quell'ora. */
+    public ServizioVerificaStorica(MercatoClient mercatoClient, ProprietaScansione proprieta, ValutatoreSetup valutatore,
+                                   @Value("${giornaliero.cron}") String cron, @Value("${giornaliero.fuso}") String fuso) {
         this.mercatoClient = mercatoClient;
         this.proprieta = proprieta;
         this.valutatore = valutatore;
+        this.cron = CronExpression.parse(cron);
+        this.fuso = ZoneId.of(fuso);
     }
 
     public RispostaVerificaStorica verifica() {
@@ -61,12 +74,15 @@ public class ServizioVerificaStorica {
                 escluse.add(coppia + ": " + candele.size() + " candele, ne servono piu' di " + CalcolatoreIndicatori.CANDELE_MINIME);
                 continue;
             }
-            EsitoCoppia esito = VerificaStorica.simula(coppia, candele, proprieta, valutatore);
+            EsitoCoppia esito = VerificaStorica.simula(coppia, candele, proprieta, valutatore,
+                    this::oraDelLavoro, istante -> prezzoAlle(coppia, istante));
             operazioni.addAll(esito.operazioni());
             perCoppia.add(VerificaStorica.riepilogo(coppia, esito.operazioni(), casiPerGiudizio));
             esito.bocciature().forEach((controllo, volte) -> bocciature.merge(controllo, volte, Integer::sum));
             giorni += esito.giorni();
             inizi.add(esito.dal());
+            esito.senzaPrezzo().forEach(istante -> escluse.add(coppia + ", mattina del "
+                    + istante.atZone(fuso).toLocalDate() + ": prezzo di entrata non disponibile"));
             fini.add(candele.get(candele.size() - 1).istante());
         }
 
@@ -77,5 +93,20 @@ public class ServizioVerificaStorica {
                 giorni, bocciature, proprieta.rischioAmmesso(), casiPerGiudizio,
                 VerificaStorica.riepilogo(null, operazioni, casiPerGiudizio),
                 perCoppia, operazioni, List.copyOf(escluse));
+    }
+
+    /** La prima esecuzione del lavoro dopo la chiusura della candela: le 9:00 di quel giorno. */
+    private Instant oraDelLavoro(Instant inizioGiorno) {
+        return cron.next(inizioGiorno.atZone(fuso)).toInstant();
+    }
+
+    /** Null se Kraken non lo da': quella mattina finisce fra le escluse, non si inventa un prezzo. */
+    private Double prezzoAlle(String coppia, Instant istante) {
+        try {
+            return mercatoClient.prezzoAlle(coppia, istante);
+        } catch (RuntimeException e) {
+            log.warn("Prezzo di {} alle {} non disponibile: {}", coppia, istante, e.getMessage());
+            return null;
+        }
     }
 }

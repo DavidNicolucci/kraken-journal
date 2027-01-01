@@ -83,6 +83,15 @@ public class OperazioneRegistrata {
     @Column(columnDefinition = ColonneDiTesto.ENUM)
     private TipoOrdine tipoOrdine;
 
+    /**
+     * Dopo quanti giorni pieni si chiude per tempo: il valore in vigore alla
+     * registrazione, che resta quello anche se poi la configurazione cambia.
+     * Il default serve alle righe scritte prima che ci fosse la colonna: fino
+     * ad allora scansione.giorni-time-stop e' sempre stato 15.
+     */
+    @Column(nullable = false, columnDefinition = "integer default 15")
+    private int giorniTimeStop;
+
     private Double prezzoUscita;
 
     private Double risultatoInR;
@@ -92,7 +101,8 @@ public class OperazioneRegistrata {
 
     public OperazioneRegistrata(String coppia, Trigger trigger, double entrata, double stop,
                                 double obiettivo, double quantita, double rapporto,
-                                String motivo, boolean reale, Instant dataRegistrazione, TipoOrdine tipoOrdine) {
+                                String motivo, boolean reale, Instant dataRegistrazione, TipoOrdine tipoOrdine,
+                                int giorniTimeStop) {
         this.coppia = coppia;
         this.trigger = trigger;
         this.entrata = entrata;
@@ -104,6 +114,7 @@ public class OperazioneRegistrata {
         this.reale = reale;
         this.dataRegistrazione = dataRegistrazione;
         this.tipoOrdine = tipoOrdine;
+        this.giorniTimeStop = giorniTimeStop;
     }
 
     /** Scrive l'esito. Una volta chiusa, un'operazione non si riapre. */
@@ -144,4 +155,5 @@ public class OperazioneRegistrata {
     public Double prezzoUscita() { return prezzoUscita; }
     public Double risultatoInR() { return risultatoInR; }
     public TipoOrdine tipoOrdine() { return tipoOrdine; }
+    public int giorniTimeStop() { return giorniTimeStop; }
 }

@@ -47,7 +47,8 @@ public final class Checklist {
                         ">= " + arrotonda(proprieta.volumeMinimo(), 0)),
                 EsitoControllo.di(Controllo.TREND,
                         i.mediaMobileInSalita() && i.chiusura() > i.mediaMobile20(),
-                        i.mediaMobileInSalita() ? "media in salita" : "media in discesa",
+                        (i.mediaMobileInSalita() ? "media in salita" : "media in discesa")
+                                + (i.chiusura() > i.mediaMobile20() ? ", prezzo sopra" : ", prezzo sotto"),
                         "media in salita e prezzo sopra"),
                 EsitoControllo.di(Controllo.BREAKOUT,
                         i.chiusura() > i.massimoBreakout()

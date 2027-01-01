@@ -1,10 +1,12 @@
 package dev.kraken.journal.giornaliero;
 
+import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -15,6 +17,7 @@ import dev.kraken.journal.registro.dto.NuovaOperazione;
 import dev.kraken.journal.scansione.ProprietaScansione;
 import dev.kraken.journal.scansione.ServizioScansione;
 import dev.kraken.journal.scansione.dto.Candidato;
+import dev.kraken.journal.scansione.dto.RispostaScansione;
 
 /**
  * Il lavoro del mattino, alle 9 (giornaliero.cron): prima chiude quello che e' successo
@@ -44,30 +47,68 @@ public class LavoroGiornaliero {
 
     private static final Logger log = LoggerFactory.getLogger(LavoroGiornaliero.class);
 
+    /** Alle 9 il computer si e' appena acceso e la rete puo' non esserci: si riprova per dieci minuti. */
+    private static final int TENTATIVI = 6;
+    private static final Duration ATTESA_FRA_TENTATIVI = Duration.ofMinutes(2);
+
     private final ServizioScansione servizioScansione;
     private final ServizioRegistro servizioRegistro;
     private final TradingJournalService journal;
     private final ProprietaScansione proprieta;
     private final BackupRegistro backup;
+    private final Duration attesaFraTentativi;
 
+    @Autowired
     public LavoroGiornaliero(ServizioScansione servizioScansione, ServizioRegistro servizioRegistro,
                              TradingJournalService journal, ProprietaScansione proprieta,
                              BackupRegistro backup) {
+        this(servizioScansione, servizioRegistro, journal, proprieta, backup, ATTESA_FRA_TENTATIVI);
+    }
+
+    /** Per i test: un'attesa vera fra i tentativi li renderebbe lenti. */
+    LavoroGiornaliero(ServizioScansione servizioScansione, ServizioRegistro servizioRegistro,
+                      TradingJournalService journal, ProprietaScansione proprieta,
+                      BackupRegistro backup, Duration attesaFraTentativi) {
         this.servizioScansione = servizioScansione;
         this.servizioRegistro = servizioRegistro;
         this.journal = journal;
         this.proprieta = proprieta;
         this.backup = backup;
+        this.attesaFraTentativi = attesaFraTentativi;
     }
 
     /**
      * Il metodo pianificato non restituisce niente ed e' separato da quello che
      * fa il lavoro: Spring tratta in modo speciale i valori di ritorno dei
      * metodi annotati, e un metodo void toglie ogni ambiguita'.
+     *
+     * Riprova se Kraken non risponde o se manca qualche coppia. Rifarlo non
+     * raddoppia niente: una coppia gia' aperta non si registra due volte.
      */
     @Scheduled(cron = "${giornaliero.cron}", zone = "${giornaliero.fuso}")
     void eseguiPianificato() {
-        esegui();
+        for (int tentativo = 1; !completo(tentativo) && tentativo < TENTATIVI; tentativo++) {
+            try {
+                Thread.sleep(attesaFraTentativi);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+    }
+
+    private boolean completo(int tentativo) {
+        try {
+            EsitoLavoro esito = esegui();
+            if (esito.coppieEsaminate() == esito.coppieInWatchlist()) {
+                return true;
+            }
+            log.warn("Lavoro giornaliero, tentativo {} di {}: esaminate {} coppie su {}", tentativo, TENTATIVI,
+                    esito.coppieEsaminate(), esito.coppieInWatchlist());
+        } catch (RuntimeException e) {
+            log.warn("Lavoro giornaliero non riuscito, tentativo {} di {}", tentativo, TENTATIVI, e);
+        }
+        return false;
     }
 
     /**
@@ -81,8 +122,9 @@ public class LavoroGiornaliero {
     /**
      * Il backup viene per ultimo, cosi' contiene le registrazioni di oggi, e si
      * fa anche se il lavoro fallisce (Kraken che non risponde, per esempio).
+     * Uno alla volta: avviato a mano mentre gira quello delle 9, aspetta.
      */
-    public EsitoLavoro esegui() {
+    public synchronized EsitoLavoro esegui() {
         try {
             return lavora();
         } finally {
@@ -93,11 +135,13 @@ public class LavoroGiornaliero {
     private EsitoLavoro lavora() {
         int chiuse = risolvi();
 
+        RispostaScansione scansione = servizioScansione.scansiona();
+
         // Ordinate per rotazione: prima le coppie su cui si e' operato meno.
         // Chi esce per primo e' la candidata da prendere per davvero, se c'e'
         // spazio nelle due posizioni. Non e' una previsione, e' un criterio che
         // allarga il campione invece di concentrarlo (regola 2.3).
-        List<Candidato> idonee = servizioScansione.scansiona().candidati().stream()
+        List<Candidato> idonee = scansione.candidati().stream()
                 .filter(Candidato::tuttiSuperati)
                 .sorted(Comparator.comparingLong(c -> servizioRegistro.quanteVolteRegistrata(c.coppia())))
                 .toList();
@@ -111,11 +155,13 @@ public class LavoroGiornaliero {
             log.info("Posizioni reali gia' al massimo ({}): le idonee di oggi restano solo su carta",
                     proprieta.posizioniMassime());
         }
-        log.info("Lavoro giornaliero: {} operazioni chiuse, {} coppie idonee, {} registrate su carta",
-                chiuse, idonee.size(), registrate);
+        log.info("Lavoro giornaliero: {} operazioni chiuse, {} coppie esaminate su {}, {} idonee, {} registrate su carta",
+                chiuse, scansione.esaminate(), scansione.inWatchlist(), idonee.size(), registrate);
 
-        return new EsitoLavoro(chiuse, idonee.size(), registrate, aperteReali,
-                idonee.isEmpty() ? null : idonee.get(0).coppia());
+        String scelta = aperteReali >= proprieta.posizioniMassime() ? null
+                : idonee.stream().map(Candidato::coppia).filter(c -> !servizioRegistro.realeApertaSu(c)).findFirst().orElse(null);
+        return new EsitoLavoro(chiuse, scansione.esaminate(), scansione.inWatchlist(), idonee.size(), registrate, aperteReali,
+                scelta);
     }
 
     private static NuovaOperazione daCandidato(Candidato c) {
@@ -132,9 +178,10 @@ public class LavoroGiornaliero {
 
     /**
      * @param sceltaPerRotazione la coppia che la rotazione indica per prima, se
-     *        c'e' spazio fra le posizioni reali. Null se oggi non c'e' niente.
+     *        c'e' spazio fra le posizioni reali. Null se oggi non c'e' niente, se
+     *        le posizioni reali sono al massimo o se quella coppia e' gia' aperta davvero.
      */
-    public record EsitoLavoro(int operazioniChiuse, int coppieIdonee, long registrateSuCarta,
+    public record EsitoLavoro(int operazioniChiuse, int coppieEsaminate, int coppieInWatchlist, int coppieIdonee, long registrateSuCarta,
                               long posizioniRealiAperte, String sceltaPerRotazione) {
     }
 }

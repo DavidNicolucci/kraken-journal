@@ -26,13 +26,6 @@ html{-webkit-text-size-adjust:100%}
   color:var(--ink-soft);margin-top:4px;
 }
 
-.pages{display:flex;gap:0;border:1px solid var(--rule-strong)}
-.pages a{font-size:12px;padding:7px 14px;text-decoration:none;color:var(--ink-soft);
-  border-right:1px solid var(--rule-strong)}
-.pages a:last-child{border-right:0}
-.pages a:hover{background:var(--paper-raised);color:var(--ink)}
-.pages a[aria-current]{background:var(--ink);color:var(--paper)}
-.pages a:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 
 .range{display:flex;gap:0;border:1px solid var(--rule-strong)}
 .range button{
@@ -203,7 +196,7 @@ tbody tr:hover td{background:var(--paper-raised)}
       <h1>Registro operazioni</h1>
       <div class="period" id="period">—</div>
     </div>
-    <nav class="pages">
+    <nav>
       <a href="/" aria-current="page">Registro</a>
       <a href="/calcolatore.html">Calcolatore</a>
       <a href="/scansione.html">Scansione crypto</a>
@@ -330,7 +323,7 @@ function render(j) {
         : ''}
     </p>
 
-    <div class="coverage">
+    ${volTot > 0 ? `<div class="coverage">
       <p class="eyebrow" style="margin-bottom:10px">Quanto di questo periodo è misurabile</p>
       <div class="cov-bar" role="img"
            aria-label="${pctNoto.toFixed(0)}% del volume ha costo di carico noto">
@@ -341,7 +334,7 @@ function render(j) {
         <span><i class="swatch known"></i> ${pctNoto.toFixed(0)}% costo di carico noto</span>
         <span><i class="swatch unknown"></i> ${(100 - pctNoto).toFixed(0)}% su coppie con vendite senza costo di carico</span>
       </div>
-    </div>
+    </div>` : ''}
   </section>
 
   <section class="fade">
@@ -372,7 +365,9 @@ function render(j) {
       <div class="fig">
         <dt>Risultato realizzato</dt>
         ${totali.every(t => t.risultato === null || t.risultato === undefined)
-          ? `<dd class="muted">non calcolabile<span class="sub">nessuna vendita del periodo ha un costo di carico</span></dd>`
+          ? trading.every(p => p.sellCount === 0)
+            ? `<dd class="muted">—<span class="sub">nessuna vendita nel periodo</span></dd>`
+            : `<dd class="muted">non calcolabile<span class="sub">nessuna vendita del periodo ha un costo di carico</span></dd>`
           : `<dd${s.pairsWithIncompletePnl > 0 ? ' class="muted"' : ''}>${perValuta(totali, t => t.risultato === null || t.risultato === undefined ? null : `<span class="${classeSegno(t.risultato)}">${segno(t.risultato)}</span>`)}${s.pairsWithIncompletePnl > 0
               ? `<span class="sub">parziale: ${s.pairsWithIncompletePnl} copp${s.pairsWithIncompletePnl === 1 ? 'ia ha' : 'ie hanno'} vendite senza costo di carico</span>`
               : ''}</dd>`}
@@ -513,7 +508,7 @@ async function load(days) {
   out.innerHTML = `<div class="state">Carico il registro…</div>`;
   try {
     const [res, resTariffe] = await Promise.all([fetch(`/api/journal?days=${days}`, { signal }), fetch('/api/tariffe', { signal })]);
-    if (!res.ok) throw new Error(`Il server ha risposto ${res.status}. Controlla la console di IntelliJ.`);
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).errore || `Il server ha risposto ${res.status}. Controlla la console di IntelliJ.`);
     if (!resTariffe.ok) throw new Error(`Tariffe non disponibili: il server ha risposto ${resTariffe.status}.`);
     tariffe = await resTariffe.json();
     render(await res.json());

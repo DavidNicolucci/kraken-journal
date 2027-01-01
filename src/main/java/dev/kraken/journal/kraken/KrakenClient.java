@@ -25,6 +25,7 @@ import dev.kraken.journal.kraken.dto.KrakenEnvelope;
 import dev.kraken.journal.kraken.dto.KrakenLedgerEntry;
 import dev.kraken.journal.kraken.dto.KrakenTrade;
 import dev.kraken.journal.kraken.dto.LedgersResult;
+import dev.kraken.journal.kraken.dto.TradeVolumeResult;
 import dev.kraken.journal.kraken.dto.TradesHistoryResult;
 
 /**
@@ -37,6 +38,7 @@ public class KrakenClient {
     private static final Logger log = LoggerFactory.getLogger(KrakenClient.class);
     private static final String TRADES_HISTORY = "/0/private/TradesHistory";
     private static final String LEDGERS = "/0/private/Ledgers";
+    private static final String TRADE_VOLUME = "/0/private/TradeVolume";
     /** Kraken restituisce al massimo 50 voci per pagina, trade o righe del ledger. */
     private static final int PAGE_SIZE = 50;
     private static final int MAX_PAGES = 40;
@@ -94,6 +96,17 @@ public class KrakenClient {
                 new ParameterizedTypeReference<KrakenEnvelope<LedgersResult>>() {}, LedgersResult::ledger);
         log.info("Recuperate {} righe del ledger da Kraken tra {} e {}", righe.voci().size(), from, to);
         return righe;
+    }
+
+    /**
+     * Le tariffe che il conto paga oggi su una coppia.
+     *
+     * Serve alla chiave il permesso "Query Funds", di sola lettura. Un tentativo
+     * solo: chi chiama ha una tariffa di riserva, e la pagina non deve aspettare.
+     */
+    public TradeVolumeResult fetchTariffe(String coppia) {
+        return callPrivate(TRADE_VOLUME, Map.of("pair", coppia),
+                new ParameterizedTypeReference<KrakenEnvelope<TradeVolumeResult>>() {});
     }
 
     /**

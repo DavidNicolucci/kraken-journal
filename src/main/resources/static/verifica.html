@@ -98,8 +98,8 @@ td .sub{display:block;font-size:11px;color:var(--ink-soft);margin-top:3px}
     oggi, guardando solo le candele fino a quel giorno. Il piano è quello del valutatore della
     scansione e l'esito lo decide il risolutore del registro: stop prima dell'obiettivo se la candela
     li tocca tutti e due, commissioni incluse. Le differenze dal vivo: il controvalore delle 24 ore
-    è quello della candela, il prezzo del mattino è l'apertura della candela dopo la rottura, e il
-    giorno di entrata conta solo per lo stop. Una coppia con un'operazione aperta non ne apre
+    è quello della candela, e il giorno di entrata conta solo per lo stop. L'entrata è il prezzo vero
+    del mattino dopo la rottura, all'ora del lavoro giornaliero. Una coppia con un'operazione aperta non ne apre
     un'altra. Le operazioni dello stesso periodo si somigliano, perché le coppie si muovono insieme:
     il margine d'errore reale è più largo di quello mostrato. Il passato non garantisce il futuro.
   </footer>
@@ -113,8 +113,10 @@ const fmt = (v,d=2) => Number(v).toLocaleString('it-IT',{minimumFractionDigits:d
 const prz = v => Number(v).toLocaleString('it-IT',{maximumSignificantDigits:6});
 const pct = (v,d=0) => fmt(v * 100, d) + '%';
 const data = s => s ? new Date(s).toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit',year:'2-digit'}) : '—';
+/** Il server omette i campi nulli: qui arrivano undefined, non null. */
+const manca = v => v === null || v === undefined;
 const segno = v => v > 0 ? 'gain' : v < 0 ? 'cost' : '';
-const erre = v => v === null || v === undefined ? '—' : (v > 0 ? '+' : '') + fmt(v, 2) + ' R';
+const erre = v => manca(v) ? '—' : (v > 0 ? '+' : '') + fmt(v, 2) + ' R';
 
 /* Le etichette degli enum, come nelle altre pagine. */
 const NOMI_CONTROLLI = {
@@ -137,7 +139,7 @@ async function chiedi(url){
 function mostraRisultato(r){
   const t = r.totale;
   const aperte = t.operazioni - t.chiuse;
-  const margine = t.margineInR === null ? 'margine non calcolabile' : 'margine ± ' + fmt(t.margineInR, 2) + ' R';
+  const margine = manca(t.margineInR) ? 'margine non calcolabile' : 'margine ± ' + fmt(t.margineInR, 2) + ' R';
   $('risultato').innerHTML = `
     <div class="fig"><dt>Operazioni</dt>
       <dd>${t.operazioni} <span class="sub">${t.chiuse} chiuse${aperte ? ', ' + aperte + ' ancora aperte' : ''}</span></dd></div>
@@ -149,7 +151,7 @@ function mostraRisultato(r){
       <dd class="${segno(t.sommaInR)}">${fmt(t.sommaInR * r.rischioPerOperazione, 2)} € <span class="sub">${erre(t.sommaInR)} con ${fmt(r.rischioPerOperazione, 2)} € di rischio a operazione</span></dd></div>`;
   $('risultato').hidden = false;
 
-  const media = t.mediaInR === null ? '' : `Media ${erre(t.mediaInR)}, margine ± ${fmt(t.margineInR ?? 0, 2)} R. `;
+  const media = manca(t.mediaInR) ? '' : `Media ${erre(t.mediaInR)}, margine ± ${fmt(t.margineInR ?? 0, 2)} R. `;
   $('giudizio').innerHTML = {
     POSITIVO: `<p class="flag ok"><b>Sul passato il metodo ha guadagnato</b>${media}La media resta sopra zero
       anche togliendo il margine d'errore. È una misura sul passato e con le soglie di oggi:
@@ -198,7 +200,7 @@ function rigaOperazione(o){
     <td>${prz(o.stop)}</td>
     <td>${prz(o.obiettivo)}</td>
     <td><span class="stato ${classe}">${NOMI_STATI[o.stato] || esc(o.stato)}</span>${o.chiusura ? '<span class="sub">' + data(o.chiusura) + '</span>' : ''}</td>
-    <td>${o.prezzoUscita === null ? '—' : prz(o.prezzoUscita)}</td>
+    <td>${manca(o.prezzoUscita) ? '—' : prz(o.prezzoUscita)}</td>
     <td class="stato ${classe}">${erre(o.risultatoInR)}</td>
   </tr>`;
 }

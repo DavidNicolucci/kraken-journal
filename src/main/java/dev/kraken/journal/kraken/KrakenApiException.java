@@ -17,6 +17,9 @@ public class KrakenApiException extends RuntimeException {
             "EService:Busy",
             "EService:Throttled");
 
+    /** L'errore di Kraken quando la chiave non ha un permesso. */
+    private static final String PERMESSO_NEGATO = "EGeneral:Permission denied";
+
     private final transient List<String> krakenErrors;
 
     public KrakenApiException(String endpoint, List<String> krakenErrors) {
@@ -26,6 +29,10 @@ public class KrakenApiException extends RuntimeException {
 
     public List<String> getKrakenErrors() {
         return krakenErrors;
+    }
+
+    public boolean permessoNegato() {
+        return krakenErrors != null && krakenErrors.stream().anyMatch(errore -> errore.startsWith(PERMESSO_NEGATO));
     }
 
     /** Kraken a volte aggiunge un dettaglio dopo il codice: conta il prefisso. */
