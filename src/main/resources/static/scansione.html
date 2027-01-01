@@ -58,6 +58,14 @@
   </section>
 
   <section>
+    <p class="eyebrow">Notizie sulle monete</p>
+    <div class="state" id="statoNotizie">Carico le notizie…</div>
+    <div id="notizie"></div>
+    <p class="nota" style="margin-top:18px">Da leggere e basta: nessun controllo le usa.
+      Spesso una notizia esce quando il prezzo si è già mosso.</p>
+  </section>
+
+  <section>
     <div class="testa">
       <p class="eyebrow" style="margin-bottom:0">Registro delle analisi</p>
       <div class="azioni">
@@ -188,6 +196,29 @@ async function caricaRegistro(){
   }
 }
 
+/* ---------- notizie ---------- */
+async function caricaNotizie(){
+  try {
+    const n = await chiedi('/api/notizie');
+    const conNotizie = n.monete.filter(m => m.trovate);
+    const senza = n.monete.filter(m => !m.trovate).map(m => m.coppia);
+    $('statoNotizie').textContent = n.sitiNonRaggiunti.length === n.siti.length
+      ? `Notizie non disponibili: ${n.siti.join(' e ')} non rispondono.`
+      : `Titoli degli ultimi ${n.giorni} giorni, in inglese, da ${n.siti.filter(s => !n.sitiNonRaggiunti.includes(s)).join(' e ')}.`
+        + (n.sitiNonRaggiunti.length ? ` Non risponde: ${n.sitiNonRaggiunti.join(', ')}.` : '')
+        + (senza.length ? ` Nessun titolo su ${senza.join(', ')}.` : '');
+    $('notizie').innerHTML = conNotizie.map(m => `
+      <div class="notizieMoneta">
+        <p class="coppia">${esc(m.coppia)}${m.trovate > m.notizie.length ? `<span class="sub">le ${m.notizie.length} più recenti su ${m.trovate}</span>` : ''}</p>
+        <ul>${m.notizie.map(x => `<li>
+          <a href="${esc(x.link)}" target="_blank" rel="noopener noreferrer">${esc(x.titolo)}</a>
+          <span class="sub">${esc(x.sito)}, ${oraData(x.pubblicata)}</span></li>`).join('')}</ul>
+      </div>`).join('');
+  } catch (e) {
+    $('statoNotizie').textContent = 'Notizie non disponibili: ' + e.message;
+  }
+}
+
 /* ---------- azioni ---------- */
 $('bottoneScansione').addEventListener('click', () =>
   conBottone($('bottoneScansione'), 'Scansiono…', caricaScansione));
@@ -236,6 +267,7 @@ $('tabellaRegistro').addEventListener('click', async ev => {
 caricaStatistiche();
 caricaScansione();
 caricaRegistro();
+caricaNotizie();
 </script>
 </body>
 </html>

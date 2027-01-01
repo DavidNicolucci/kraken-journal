@@ -5,19 +5,22 @@ Strumenti personali per operare su Kraken con un metodo scritto e misurabile:
 - **Journal**: statistiche sulle operazioni reali (Kraken Pro e app), lette da Kraken e commentate da regole fisse.
 - **Calcolatore**: quantita', pareggio e rapporto rischio/rendimento prima di entrare.
 - **Scansione**: controlla ogni giorno una watchlist fissa contro la checklist della guida.
+- **Notizie**: sotto la scansione, i titoli recenti che nominano le monete della watchlist. Solo da leggere.
 - **Registro**: tiene traccia delle operazioni (su carta o reali) e ne misura l'esito in R.
 - **Lavoro giornaliero**: alle 9:00 chiude le operazioni risolte e registra le nuove idonee.
 - **Verifica storica**: fa girare il metodo di oggi sui due anni di candele di Kraken e misura come sarebbe andato.
 - **Simulatore**: stima quante volte, da uno stato come quello di oggi, il prezzo e' salito a 7 giorni, e verifica sull'ultimo anno se saperlo e' servito.
 
 Tutto e' calcolato e scritto da codice deterministico, commento compreso. Dal
-computer escono solo tre cose:
+computer escono solo quattro cose:
 
 - le chiamate a Kraken;
 - la copia giornaliera del registro su Google Drive, uno zip non cifrato
   (sezione `backup` di `application.yml`);
 - la richiesta dei caratteri a Google Fonts quando si apre una pagina: nessun
-  dato del conto, ma Google vede l'indirizzo IP.
+  dato del conto, ma Google vede l'indirizzo IP;
+- la richiesta dei titoli a Cointelegraph e Decrypt quando si apre la
+  scansione crypto: nessun dato del conto, ma i due siti vedono l'indirizzo IP.
 
 ## Principio di design
 
@@ -165,6 +168,23 @@ come lo si legge: un volume di 1,46 volte la media si legge 1,5 e passa ">= 1,5x
 `GET /api/scansione/oro` applica le stesse soglie a `PAXGUSD`, il token
 dell'oro, con i soli controlli `TREND` e `BREAKOUT` (sezione `scansione-oro:`).
 Si guarda e basta: il lavoro giornaliero e la verifica storica non la usano.
+
+### Notizie — `GET /api/notizie`
+
+I titoli degli ultimi `giorni` giorni che nominano una moneta della watchlist,
+letti dai feed RSS gratuiti di Cointelegraph e Decrypt. Si vedono nella pagina
+della scansione crypto e **non sono un segnale**: la checklist, il lavoro
+giornaliero, il registro e la verifica storica non li usano.
+
+- Si cerca solo nel titolo, per parole intere e con le maiuscole come sono
+  scritte in `notizie.nomi`: "Zcash nears $1K" non parla di NEAR. Un titolo su
+  Bitcoin Cash invece finisce anche sotto Bitcoin.
+- Un feed contiene solo gli ultimi articoli: Cointelegraph ne tiene 30, circa
+  due giorni. Le notizie non si salvano, quindi non c'e' uno storico.
+- Un titolo gia' scaricato si riusa per `minuti-in-memoria` minuti. Se un sito
+  non risponde la pagina lo dice, e il resto funziona.
+- Se cambia la watchlist, la coppia nuova va aggiunta a `notizie.nomi`:
+  senza, l'app lo scrive nel log all'avvio.
 
 ### Registro — `/api/registro`
 

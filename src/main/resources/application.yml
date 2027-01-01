@@ -149,6 +149,31 @@ simulatore:
   # Uno stato con meno casi di cosi' usa la frequenza di tutti i giorni.
   casi-minimi: 30
 
+# Le notizie sotto la scansione: titoli presi dai feed RSS dei siti, gratis e
+# senza chiavi. Si leggono e basta: nessun controllo le usa (01/01/2027).
+notizie:
+  giorni: 7
+  per-moneta: 5
+  minuti-in-memoria: 30
+  siti:
+    - nome: Cointelegraph
+      indirizzo: https://cointelegraph.com/rss
+    - nome: Decrypt
+      indirizzo: https://decrypt.co/feed
+  # Le parole che indicano ogni coppia in un titolo, maiuscole comprese.
+  # Se cambia la watchlist, va aggiunta qui la riga della coppia nuova.
+  nomi:
+    XBTEUR: [Bitcoin, BTC]
+    ETHEUR: [Ethereum, Ether, ETH]
+    SOLEUR: [Solana, SOL]
+    XRPEUR: [XRP]
+    ZECEUR: [Zcash, ZEC]
+    ADAEUR: [Cardano, ADA]
+    NEAREUR: [NEAR]
+    AVAXEUR: [Avalanche, AVAX]
+    LINKEUR: [Chainlink, LINK]
+    HYPEEUR: [Hyperliquid, HYPE]
+
 logging:
   level:
     dev.kraken.journal: INFO
