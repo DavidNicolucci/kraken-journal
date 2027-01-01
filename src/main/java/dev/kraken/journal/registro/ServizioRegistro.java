@@ -254,7 +254,8 @@ public class ServizioRegistro {
         List<OperazioneRegistrata> chiuse = tutte.stream().filter(o -> o.stato().chiusa()).toList();
 
         Map<ChiaveGruppo, List<OperazioneRegistrata>> perGruppo = tutte.stream().collect(Collectors.groupingBy(
-                o -> new ChiaveGruppo(o.trigger(), o.reale()), TreeMap::new, Collectors.toList()));
+                o -> new ChiaveGruppo(o.trigger(), o.reale(), VersioneMetodo.del(o.dataRegistrazione())),
+                TreeMap::new, Collectors.toList()));
 
         return new StatisticheRegistro(
                 conta(tutte, StatoOperazione.APERTA),
@@ -267,11 +268,15 @@ public class ServizioRegistro {
                 perGruppo.entrySet().stream().map(v -> gruppo(v.getKey(), v.getValue())).toList());
     }
 
-    /** Prima le operazioni vere, poi la carta; dentro, nell'ordine dei trigger. */
-    private record ChiaveGruppo(Trigger trigger, boolean reale) implements Comparable<ChiaveGruppo> {
+    /** Prima le operazioni vere, poi la carta; dentro, nell'ordine dei trigger e dalle regole piu' recenti. */
+    private record ChiaveGruppo(Trigger trigger, boolean reale, VersioneMetodo versione)
+            implements Comparable<ChiaveGruppo> {
         @Override
         public int compareTo(ChiaveGruppo altro) {
-            return reale != altro.reale ? (reale ? -1 : 1) : trigger.compareTo(altro.trigger);
+            if (reale != altro.reale) {
+                return reale ? -1 : 1;
+            }
+            return trigger != altro.trigger ? trigger.compareTo(altro.trigger) : altro.versione.compareTo(versione);
         }
     }
 
@@ -282,6 +287,7 @@ public class ServizioRegistro {
         return new StatisticheRegistro.Gruppo(
                 chiave.trigger(),
                 chiave.reale(),
+                chiave.versione(),
                 conta(operazioni, StatoOperazione.APERTA),
                 chiuse,
                 chiuse == 0 ? 0 : conta(operazioni, StatoOperazione.CHIUSA_ALL_OBIETTIVO) * 100.0 / chiuse,

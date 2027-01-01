@@ -3,12 +3,13 @@ package dev.kraken.journal.registro.dto;
 import java.util.List;
 
 import dev.kraken.journal.registro.Trigger;
+import dev.kraken.journal.registro.VersioneMetodo;
 
 /**
  * Come sta andando il registro.
  *
- * I risultati stanno solo nei gruppi, uno per regola e per tipo (carta o
- * reale). Una media unica mescolava le analisi su carta con le operazioni
+ * I risultati stanno solo nei gruppi, uno per regola, per tipo (carta o
+ * reale) e per versione del metodo. Una media unica mescolava le analisi su carta con le operazioni
  * vere e un trigger con l'altro: il numero non diceva quale ipotesi stesse
  * funzionando, che e' il motivo per cui il registro esiste.
  *
@@ -30,6 +31,7 @@ public record StatisticheRegistro(
     /**
      * I risultati di una regola, su carta o con soldi veri.
      *
+     * @param versione le regole in vigore quando le operazioni sono state registrate.
      * @param risultatoMedioInR gia' al netto delle commissioni, perche' una R e'
      *        la perdita allo stop commissioni comprese. La soglia da battere e'
      *        quindi zero. Null se non ci sono operazioni chiuse.
@@ -42,6 +44,7 @@ public record StatisticheRegistro(
     public record Gruppo(
             Trigger trigger,
             boolean reale,
+            VersioneMetodo versione,
             long aperte,
             long chiuse,
             double percentualeAllObiettivo,

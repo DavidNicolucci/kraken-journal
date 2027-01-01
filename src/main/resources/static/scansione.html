@@ -91,12 +91,15 @@ const NOMI_STATI = {
 const NOMI_TRIGGER = {
   BREAKOUT_20_GIORNI:'breakout 20g', PULLBACK_MEDIA:'pullback', MANUALE:'manuale'
 };
+const NOMI_VERSIONI = {
+  PRECEDENTE:'regole prima del 28/11/2026', TRE_CONTROLLI:'regole dal 28/11/2026'
+};
 
 /* ---------- statistiche ---------- */
-/* I risultati arrivano per gruppo (regola e carta/reale): una media unica
+/* I risultati arrivano per gruppo (regola, carta/reale e versione del metodo): una media unica
    mescolava ipotesi diverse e non diceva quale stesse funzionando. Una R e'
    gia' al netto delle commissioni, quindi la soglia da battere e' zero. */
-const nomeGruppo = g => `${NOMI_TRIGGER[g.trigger] || esc(g.trigger)}, ${g.reale ? 'reale' : 'carta'}`;
+const nomeGruppo = g => `${NOMI_TRIGGER[g.trigger] || esc(g.trigger)}, ${g.reale ? 'reale' : 'carta'}, ${NOMI_VERSIONI[g.versione] || esc(g.versione)}`;
 const conMargine = g => g.risultatoMedioInR === null || g.risultatoMedioInR === undefined
   ? '—'
   : fmt(g.risultatoMedioInR, 2) + (g.margineInR === null || g.margineInR === undefined ? '' : ' ± ' + fmt(g.margineInR, 2)) + ' R';

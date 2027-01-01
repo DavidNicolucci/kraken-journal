@@ -25,9 +25,13 @@ import dev.kraken.journal.scansione.TipoOrdine;
 class ServizioRegistroTest {
 
     private static OperazioneRegistrata chiusa(Trigger trigger, boolean reale, double risultatoInR) {
-        var operazione = new OperazioneRegistrata("XBTEUR", trigger, 100, 90, 120, 1, 2, "prova", reale, Instant.EPOCH, TipoOrdine.LIMITE);
+        return chiusa(trigger, reale, risultatoInR, Instant.EPOCH);
+    }
+
+    private static OperazioneRegistrata chiusa(Trigger trigger, boolean reale, double risultatoInR, Instant registrata) {
+        var operazione = new OperazioneRegistrata("XBTEUR", trigger, 100, 90, 120, 1, 2, "prova", reale, registrata, TipoOrdine.LIMITE);
         operazione.chiudi(risultatoInR > 0 ? StatoOperazione.CHIUSA_ALL_OBIETTIVO : StatoOperazione.CHIUSA_ALLO_STOP,
-                Instant.EPOCH.plusSeconds(86400), 100, risultatoInR);
+                registrata.plusSeconds(86400), 100, risultatoInR);
         return operazione;
     }
 
@@ -118,6 +122,22 @@ class ServizioRegistroTest {
         assertEquals((70 - 72 - 72 * 0.004 - 70 * 0.008) / 4.832, operazione.risultatoInR(), 0.000001);
         assertEquals(StatoOperazione.CHIUSA_ALLO_STOP, StatoOperazione.dallUscita(67.5, 68, 79.98));
         assertEquals(StatoOperazione.CHIUSA_ALL_OBIETTIVO, StatoOperazione.dallUscita(79.98, 68, 79.98));
+    }
+
+    /** Stesso trigger, regole diverse: due medie, e prima quella delle regole di oggi. */
+    @Test
+    void iRisultatiSonoSeparatiPerVersioneDelMetodo() {
+        when(repository.findAll()).thenReturn(List.of(
+                chiusa(Trigger.BREAKOUT_20_GIORNI, false, -1, Instant.parse("2026-11-27T08:00:00Z")),
+                chiusa(Trigger.BREAKOUT_20_GIORNI, false, 2, Instant.parse("2026-11-28T08:00:00Z"))));
+
+        var gruppi = servizio.statistiche().gruppi();
+
+        assertEquals(2, gruppi.size());
+        assertEquals(VersioneMetodo.TRE_CONTROLLI, gruppi.get(0).versione());
+        assertEquals(2.0, gruppi.get(0).risultatoMedioInR(), 0.000001);
+        assertEquals(VersioneMetodo.PRECEDENTE, gruppi.get(1).versione());
+        assertEquals(-1.0, gruppi.get(1).risultatoMedioInR(), 0.000001);
     }
 
     /** Un'operazione mai eseguita non e' ne' aperta ne' chiusa: non occupa un posto e non entra nei risultati. */

@@ -10,8 +10,14 @@ Strumenti personali per operare su Kraken con un metodo scritto e misurabile:
 - **Verifica storica**: fa girare il metodo di oggi sui due anni di candele di Kraken e misura come sarebbe andato.
 - **Simulatore**: stima quante volte, da uno stato come quello di oggi, il prezzo e' salito a 7 giorni, e verifica sull'ultimo anno se saperlo e' servito.
 
-Tutto e' calcolato e scritto da codice deterministico, commento compreso: dal
-computer non esce nessun dato, a parte le chiamate a Kraken.
+Tutto e' calcolato e scritto da codice deterministico, commento compreso. Dal
+computer escono solo tre cose:
+
+- le chiamate a Kraken;
+- la copia giornaliera del registro su Google Drive, uno zip non cifrato
+  (sezione `backup` di `application.yml`);
+- la richiesta dei caratteri a Google Fonts quando si apre una pagina: nessun
+  dato del conto, ma Google vede l'indirizzo IP.
 
 ## Principio di design
 
@@ -57,6 +63,9 @@ Le pagine web sono servite dalla stessa applicazione:
 | Journal | http://localhost:8080/ |
 | Calcolatore | http://localhost:8080/calcolatore.html |
 | Scansione | http://localhost:8080/scansione.html |
+| Scansione oro | http://localhost:8080/scansione-oro.html |
+| Simulatore | http://localhost:8080/simulatore.html |
+| Verifica storica | http://localhost:8080/verifica.html |
 
 Il registro vive in un database H2 su file, in `./dati/`. La cartella e' esclusa
 dal repository: contiene dati personali e sopravvive ai riavvii.
@@ -115,16 +124,21 @@ Uno stop dalla parte sbagliata dell'entrata restituisce `400` con il motivo.
 
 Esamina la watchlist in `application.yml`, congelata al 19/11/2026 per non
 scegliere a posteriori le coppie sopravvissute. Per ogni coppia calcola gli
-indicatori sulle candele giornaliere chiuse e applica i controlli, in ordine:
+indicatori sulle candele giornaliere chiuse e applica i controlli attivi. Dei sei
+che esistono, dal 28/11/2026 ne decidono tre (`controlli-attivi`, il perche' e' in
+"Configurazione del metodo"); gli altri non bocciano e non compaiono nella risposta:
 
-| Controllo | Cosa verifica |
-|---|---|
-| `LIQUIDITA` | controvalore 24h sopra `volume-minimo` |
-| `TREND` | media mobile a 20 in salita e prezzo sopra la media |
-| `BREAKOUT` | il trigger: chiusura sopra il massimo dei `giorni-breakout` giorni prima, con controvalore almeno `multiplo-volume-breakout` volte la loro media |
-| `DISTANZA_DALLA_MEDIA` | prezzo non oltre `distanza-massima-dalla-media` % dalla media |
-| `PREZZO_ATTUALE` | il prezzo di stamattina conferma la chiusura di ieri: sopra media e rottura, entro la stessa distanza dalla media |
-| `AMPIEZZA_STOP` | stop fra `ampiezza-stop-minima` e `ampiezza-stop-massima` % |
+| Controllo | Attivo | Cosa verifica |
+|---|---|---|
+| `LIQUIDITA` | si' | controvalore 24h sopra `volume-minimo` |
+| `TREND` | si' | media mobile a 20 in salita e prezzo sopra la media |
+| `BREAKOUT` | si' | il trigger: chiusura sopra il massimo dei `giorni-breakout` giorni prima, con controvalore almeno `multiplo-volume-breakout` volte la loro media |
+| `DISTANZA_DALLA_MEDIA` | no | prezzo non oltre `distanza-massima-dalla-media` % dalla media |
+| `PREZZO_ATTUALE` | no | il prezzo di stamattina conferma la chiusura di ieri: sopra media e rottura, entro la stessa distanza dalla media |
+| `AMPIEZZA_STOP` | no | stop fra `ampiezza-stop-minima` e `ampiezza-stop-massima` % |
+
+L'RSI a 14 compare nella tabella e nel motivo delle registrazioni automatiche,
+ma e' solo informativo: nessun controllo lo usa dal 24/11/2026.
 
 Per ogni coppia propone anche un piano:
 
@@ -136,7 +150,11 @@ Per ogni coppia propone anche un piano:
 Per impostazione predefinita restituisce anche le coppie bocciate, con il
 controllo che le ha fermate: sapere perche' una coppia non passa e' piu' utile
 di una lista corta. Le soglie si confrontano con il valore mostrato, arrotondato
-come lo si legge: uno stop al 4,96% si legge 5,0% e passa "tra 5% e 10%".
+come lo si legge: un volume di 1,46 volte la media si legge 1,5 e passa ">= 1,5x".
+
+`GET /api/scansione/oro` applica le stesse soglie a `PAXGUSD`, il token
+dell'oro, con i soli controlli `TREND` e `BREAKOUT` (sezione `scansione-oro:`).
+Si guarda e basta: il lavoro giornaliero e la verifica storica non la usano.
 
 ### Registro — `/api/registro`
 
@@ -281,14 +299,15 @@ che sembra un segnale. Le coppie con meno di
 ## Configurazione del metodo
 
 Tutte le soglie stanno nella sezione `scansione:` di `application.yml`:
-watchlist, volume, trigger di rottura, RSI, ampiezza dello stop, multiplo dell'obiettivo, capitale,
-rischio per operazione, time stop, numero massimo di posizioni reali e tipo di
-ordine (`LIMITE` o `MERCATO`, con le tariffe scritte solo in `TipoOrdine`).
+watchlist, volume, trigger di rottura, distanza dalla media, ampiezza dello stop,
+multiplo dell'obiettivo, capitale, rischio per operazione, time stop, numero
+massimo di posizioni reali e tipo di ordine (`LIMITE` o `MERCATO`, con le tariffe scritte solo in `TipoOrdine`).
 
 `controlli-attivi` dice quali controlli della checklist decidono l'idoneita'.
 Dal 28/11/2026 sono `LIQUIDITA`, `TREND` e `BREAKOUT`: sulla verifica storica
 distanza dalla media e ampiezza dello stop sceglievano giorni seguiti in media
-da ribassi, e il metodo con le sole tre regole e' passato da -0,42 R su 16
+da ribassi, `PREZZO_ATTUALE` ripeteva la rottura gia' verificata da `BREAKOUT`,
+su pochi casi, e il metodo con le sole tre regole e' passato da -0,42 R su 16
 operazioni a +0,17 R su 79 (margine 0,22, quindi non ancora dimostrato). Un
 controllo spento non viene valutato ne' dalla scansione ne' dalla verifica.
 Senza la voce valgono tutti e sei. La quantita' non supera mai il capitale.
