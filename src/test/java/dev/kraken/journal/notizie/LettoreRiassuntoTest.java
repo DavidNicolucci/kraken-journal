@@ -14,10 +14,11 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 
 import dev.kraken.journal.notizie.dto.Riassunto;
 import dev.kraken.journal.notizie.dto.Riassunto.Fonte;
+
+import tools.jackson.databind.json.JsonMapper;
 
 class LettoreRiassuntoTest {
 
@@ -56,7 +57,7 @@ class LettoreRiassuntoTest {
     }
 
     private LettoreRiassunto lettore() {
-        return new LettoreRiassunto(Jackson2ObjectMapperBuilder.json().build(),
+        return new LettoreRiassunto(new JsonMapper(),
                 new ProprietaNotizie(7, 5, 30, cartella.resolve("riassunto.json").toString(), List.of(), Map.of()));
     }
 }

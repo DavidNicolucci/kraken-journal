@@ -19,7 +19,7 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 import dev.kraken.journal.kraken.KrakenApiException;
 import dev.kraken.journal.kraken.Ritentativi;
@@ -144,7 +144,7 @@ public class MercatoClient {
     public Map<String, Quotazione> quotazioni(List<String> coppie) {
         JsonNode risultato = chiama(QUOTAZIONI + "?pair=" + String.join(",", coppie));
         Map<String, Quotazione> quotazioni = new LinkedHashMap<>();
-        risultato.fields().forEachRemaining(campo ->
+        risultato.properties().forEach(campo ->
                 quotazioni.put(campo.getKey(), leggiQuotazione(campo.getKey(), campo.getValue())));
         return quotazioni;
     }
@@ -174,7 +174,7 @@ public class MercatoClient {
     private List<Candela> scarica(String coppia, Intervallo intervallo) {
         JsonNode risultato = chiama(CANDELE + "?pair=" + coppia + "&interval=" + intervallo.minuti());
         List<Candela> candele = new ArrayList<>();
-        risultato.fields().forEachRemaining(campo -> {
+        risultato.properties().forEach(campo -> {
             if (!CHIAVE_DI_SERVIZIO.equals(campo.getKey())) {
                 campo.getValue().forEach(riga -> candele.add(leggiCandela(riga)));
             }

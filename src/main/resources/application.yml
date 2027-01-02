@@ -9,6 +9,10 @@ spring:
     name: kraken-trading-journal
   jackson:
     default-property-inclusion: non_null
+    # Un numero facoltativo che manca (l'obiettivo nel calcolatore) vale zero. Da
+    # Spring Boot 4 (Jackson 3) altrimenti la richiesta viene rifiutata con un 400.
+    deserialization:
+      fail-on-null-for-primitives: false
   datasource:
     # File, non memoria: il registro serve proprio a sopravvivere ai riavvii.
     url: jdbc:h2:file:./dati/registro;DB_CLOSE_DELAY=-1

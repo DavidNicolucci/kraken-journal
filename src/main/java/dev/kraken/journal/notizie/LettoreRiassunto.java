@@ -8,7 +8,8 @@ import java.util.List;
 
 import org.springframework.stereotype.Component;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 import dev.kraken.journal.notizie.dto.Riassunto;
 import dev.kraken.journal.notizie.dto.Riassunto.Fonte;
@@ -36,8 +37,8 @@ public class LettoreRiassunto {
         try {
             Riassunto riassunto = mapper.readValue(file.toFile(), Riassunto.class);
             return new Riassunto(riassunto.scritto(), riassunto.monete().stream().map(LettoreRiassunto::soloLinkWeb).toList());
-        } catch (IOException e) {
-            throw new UncheckedIOException("Il file " + file + " non si legge", e);
+        } catch (JacksonException e) {
+            throw new UncheckedIOException("Il file " + file + " non si legge", new IOException(e));
         }
     }
 
